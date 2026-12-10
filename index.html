@@ -1195,7 +1195,8 @@
         // ===== CONSTANTS =====
         const USE_LOCAL_API = false; // Set to true only if running backend locally (npm start)
         const LOCAL_API_BASE = 'http://localhost:3000/api';
-        const CORS_PROXY = 'https://corsproxy.io/?';
+        // Our own Cloudflare Worker proxy (source in cors-proxy/). Replace with your worker's URL after deploying.
+        const CORS_PROXY = 'https://itq-cors-proxy.YOUR-SUBDOMAIN.workers.dev/?url=';
         const API_URLS = {
             // FlightRadarAPI backend endpoints (only used if USE_LOCAL_API = true)
             localFlights: (north, south, west, east) => `${LOCAL_API_BASE}/flights?north=${north}&south=${south}&west=${west}&east=${east}`,
@@ -2414,7 +2415,7 @@
                     <div style="font-size: 1.1em; font-weight: 600; color: var(--white); margin-bottom: 10px;">
                         Active Runway ${runway}
                     </div>
-                    <img src="${runwayImageUrl}" alt="Runway ${runway}" style="width: 100%; max-width: 250px; height: auto;" onerror="this.parentElement.innerHTML='<div style=\'color: var(--white-semi); padding: 20px;\'>Runway ${runway} in use</div>'">
+                    <img src="${runwayImageUrl}" alt="Runway ${runway}" style="width: 100%; max-width: 250px; height: auto;" onerror="this.parentElement.innerHTML='<div style=\\'color: var(--white-semi); padding: 20px;\\'>Runway ${runway} in use</div>'">
                 </div>
             `;
         }
