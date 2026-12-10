@@ -1195,8 +1195,8 @@
         // ===== CONSTANTS =====
         const USE_LOCAL_API = false; // Set to true only if running backend locally (npm start)
         const LOCAL_API_BASE = 'http://localhost:3000/api';
-        // Our own Cloudflare Worker proxy (source in cors-proxy/). Replace with your worker's URL after deploying.
-        const CORS_PROXY = 'https://itq-cors-proxy.YOUR-SUBDOMAIN.workers.dev/?url=';
+        // Our own Cloudflare Worker proxy (source in cors-proxy/).
+        const CORS_PROXY = 'https://itq-cors-proxy.dus-planespotter.workers.dev/?url=';
         const API_URLS = {
             // FlightRadarAPI backend endpoints (only used if USE_LOCAL_API = true)
             localFlights: (north, south, west, east) => `${LOCAL_API_BASE}/flights?north=${north}&south=${south}&west=${west}&east=${east}`,
