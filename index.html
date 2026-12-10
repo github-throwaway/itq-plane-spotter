@@ -610,26 +610,170 @@
             background: var(--darker-blue);
         }
 
-        /* Darken the OpenStreetMap tiles */
+        /* Tint the OpenStreetMap tiles to the dashboard's blue */
         #flight-map .leaflet-tile-pane {
-            filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
+            filter: grayscale(1) invert(1) brightness(0.7) contrast(1.15) sepia(1) hue-rotate(175deg) saturate(2.2);
+        }
+
+        /* Soft vignette over the map edges */
+        #flight-map::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 450;
+            box-shadow: inset 0 0 60px rgba(0, 20, 50, 0.65);
         }
 
         .plane-marker {
             background: none;
             border: none;
+            transition: none;
         }
 
         .plane-marker svg {
             width: 100%;
             height: 100%;
-            filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+            filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.9));
+            transition: transform 0.6s ease;
+        }
+
+        .plane-marker.minor svg {
+            opacity: 0.75;
+        }
+
+        .plane-marker.following::before {
+            content: '';
+            position: absolute;
+            inset: -10px;
+            border-radius: 50%;
+            border: 2px solid var(--orange);
+            animation: follow-pulse 1.6s ease-out infinite;
+        }
+
+        @keyframes follow-pulse {
+            from { transform: scale(0.7); opacity: 1; }
+            to { transform: scale(1.4); opacity: 0; }
+        }
+
+        .plane-label {
+            position: absolute;
+            left: 100%;
+            top: 50%;
+            transform: translate(6px, -50%);
+            padding: 1px 6px;
+            border-left: 3px solid;
+            border-radius: 3px;
+            background: rgba(0, 32, 70, 0.85);
+            color: var(--white);
+            font: 600 11px/1.5 'Inter', sans-serif;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        .airport-marker {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+            background: var(--orange);
+            color: var(--white);
+            font: 800 11px/1 'Inter', sans-serif;
+            letter-spacing: 0.08em;
+            box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.3);
         }
 
         .leaflet-tooltip.plane-tooltip {
             font-family: 'Inter', sans-serif;
             font-size: 12px;
-            line-height: 1.35;
+            line-height: 1.4;
+            background: rgba(0, 32, 70, 0.95);
+            color: var(--white);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+        }
+
+        .leaflet-tooltip.plane-tooltip::before {
+            border-top-color: rgba(0, 32, 70, 0.95);
+        }
+
+        /* Map controls in the dashboard style */
+        #flight-map .leaflet-bar,
+        .map-home-btn {
+            border: none;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+        }
+
+        #flight-map .leaflet-bar a,
+        .map-home-btn {
+            background: rgba(0, 48, 96, 0.92);
+            color: var(--white);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        #flight-map .leaflet-bar a:hover,
+        .map-home-btn:hover {
+            background: var(--orange);
+            color: var(--white);
+        }
+
+        .map-home-btn {
+            padding: 7px 12px;
+            border-radius: 4px;
+            font: 700 13px/1 'Inter', sans-serif;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+        }
+
+        #flight-map .leaflet-control-attribution {
+            background: rgba(0, 32, 70, 0.7);
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        #flight-map .leaflet-control-attribution a {
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        /* "Following ..." chip */
+        .map-follow {
+            display: none;
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 8px 6px 12px;
+            border-radius: 999px;
+            background: rgba(0, 48, 96, 0.92);
+            color: var(--white);
+            font: 500 13px/1 'Inter', sans-serif;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+            white-space: nowrap;
+        }
+
+        .map-follow-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--orange);
+            box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.3);
+        }
+
+        .map-follow button {
+            border: none;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            background: rgba(255, 255, 255, 0.15);
+            color: var(--white);
+            cursor: pointer;
+        }
+
+        .map-follow button:hover {
+            background: var(--orange);
         }
 
         /* Stats bar below the map */
@@ -1184,6 +1328,11 @@
                 <h2 class="section-title" style="cursor: pointer;" onclick="resetMap()">Live Map</h2>
                 <div class="map-container">
                     <div id="flight-map"></div>
+                    <div class="map-follow" id="map-follow">
+                        <span class="map-follow-dot"></span>
+                        <span>Following <strong id="map-follow-name"></strong></span>
+                        <button type="button" id="map-follow-stop" title="Stop following">✕</button>
+                    </div>
                     <div class="map-badges-blocker" onclick="resetMap()" style="cursor: pointer;">
                         <div class="map-stat">
                             <div class="map-stat-value" id="visible-count">0</div>
@@ -2024,6 +2173,9 @@
                         longitude: flight.longitude,
                         heading: flight.heading,
                         altitude: flight.altitude,
+                        ground_speed: flight.ground_speed,
+                        aircraft_code: flight.aircraft_code,
+                        callsign: flight.callsign,
                         on_ground: flight.on_ground
                     };
 
@@ -2053,145 +2205,250 @@
             }
         }
 
-        // Center map on a specific flight
-        async function centerMapOnFlight(flightNumber, originIata, destIata) {
-            // Find the flight in the Upcoming list or upcomingFlightData (both have coordinates)
-            let flight = [...dusUpcomingFlights, ...upcomingFlightData].find(f => {
-                const fNum = f.flight_number || f.callsign || '';
-                return fNum.trim() === flightNumber.trim() &&
-                       f.origin_iata === originIata &&
-                       f.destination_iata === destIata;
-            });
-
-            // If not found in upcoming, check visible flights
-            if (!flight) {
-                flight = fr24FlightData.find(f => {
-                    const fNum = f.flight_number || f.callsign || '';
-                    return fNum.trim() === flightNumber.trim() &&
-                           f.origin_iata === originIata &&
-                           f.destination_iata === destIata;
-                });
-            }
-
-            // If still not found, try searching in a wider area
-            if (!flight || !flight.latitude || !flight.longitude) {
-                // Search in a much wider area around DUS
-                const wideBounds = `52.0,50.6,5.5,8.0`; // Covers most of western Germany
-                const apiUrl = API_URLS.fr24Feed(wideBounds);
-
-                try {
-                    const response = await fetchWithProxy(apiUrl);
-                    if (response.ok) {
-                        const data = await response.json();
-
-                        // Parse FR24 data to find our flight
-                        for (const [key, value] of Object.entries(data)) {
-                            if (!Array.isArray(value) || value.length < 18) continue;
-
-                            const flightNum = value[13]; // flight_number
-                            const origin = value[11]; // origin_iata
-                            const dest = value[12]; // destination_iata
-
-                            if (flightNum?.trim() === flightNumber.trim() &&
-                                origin === originIata &&
-                                dest === destIata) {
-                                flight = {
-                                    latitude: value[1],
-                                    longitude: value[2]
-                                };
-                                break;
-                            }
-                        }
-                    }
-                } catch (error) {
-                    console.error('Error searching for flight:', error);
-                }
-            }
-
-            if (flight && flight.latitude && flight.longitude && flightMap) {
-                flightMap.flyTo([flight.latitude, flight.longitude], 10, { duration: 1 });
-            } else {
-                console.warn(`Flight ${flightNumber} is not being tracked yet (may still be on ground or outside tracking area)`);
-            }
-        }
-
-        // Reset map to default position
-        function resetMap() {
-            if (flightMap) {
-                flightMap.flyTo(MAP_HOME.center, MAP_HOME.zoom, { duration: 1 });
-            }
-        }
-
         // ===== LIVE MAP (Leaflet) =====
-        // FlightRadar24 no longer allows its map to be embedded, so we draw our own
-        // from the feed data we already fetch.
+        // FlightRadar24 no longer allows its map to be embedded, so we draw our own.
+        // The map polls the feed for whatever area it shows (every MAP_POLL_MS) and
+        // moves each airborne plane along its heading every second in between
+        // (dead reckoning), so planes glide instead of jumping. Clicking an Upcoming
+        // flight follows it: the map keeps it centered and moves underneath it.
         const MAP_HOME = { center: [51.305, 6.825], zoom: 12 };
-        const PLANE_COLORS = { visible: '#ff6b35', arrival: '#10b981', departure: '#f59e0b', other: '#ffffff' };
+        const MAP_POLL_MS = 8000;
+        const MAP_TICK_MS = 1000;
+        const TRAIL_POINTS = 12;
+        const PLANE_COLORS = { visible: '#ff6b35', arrival: '#34d399', departure: '#fbbf24', other: '#cfe3ff' };
         const PLANE_SVG_PATH = 'M12 1.5c.8 0 1.4.7 1.4 1.5v6.2l8.1 4.9v2.1l-8.1-2.5v5.2l2.6 2v1.6L12 21.3l-4 1.2v-1.6l2.6-2v-5.2l-8.1 2.5v-2.1l8.1-4.9V3c0-.8.6-1.5 1.4-1.5z';
+
         let flightMap = null;
+        let trailLayer = null;
         let planeLayer = null;
+        const mapPlanes = new Map(); // id -> { data, marker, trail, positions, role, lastSeen }
+        let followId = null;
+        let mapPollBusy = false;
+        let mapFlying = false;
 
         function initMap() {
             if (typeof L === 'undefined') {
                 console.error('Leaflet failed to load; live map unavailable');
                 return;
             }
-            flightMap = L.map('flight-map', { zoomControl: false, attributionControl: true })
+            flightMap = L.map('flight-map', { zoomControl: false, attributionControl: true, worldCopyJump: true })
                 .setView(MAP_HOME.center, MAP_HOME.zoom);
-            // OpenStreetMap tiles (free with attribution), darkened via CSS to match the theme
+            // OpenStreetMap tiles (free with attribution), tinted via CSS to match the theme
             L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             }).addTo(flightMap);
+
             // Outline of the area that counts as "visible"
             L.rectangle([[VIEW_BOUNDS.south, VIEW_BOUNDS.west], [VIEW_BOUNDS.north, VIEW_BOUNDS.east]], {
-                color: PLANE_COLORS.visible, weight: 1, dashArray: '4 4', fill: false, interactive: false
+                color: PLANE_COLORS.visible, weight: 1.5, opacity: 0.7, dashArray: '6 6', fill: true, fillOpacity: 0.04, interactive: false
             }).addTo(flightMap);
+            // DUS airport marker
+            L.marker([DUS_POSITION.lat, DUS_POSITION.lon], {
+                interactive: false,
+                icon: L.divIcon({ className: 'airport-marker', iconSize: [44, 20], iconAnchor: [22, 10], html: 'DUS' })
+            }).addTo(flightMap);
+
+            trailLayer = L.layerGroup().addTo(flightMap);
             planeLayer = L.layerGroup().addTo(flightMap);
+
+            L.control.zoom({ position: 'topright' }).addTo(flightMap);
+            const HomeControl = L.Control.extend({
+                options: { position: 'topleft' },
+                onAdd() {
+                    const btn = L.DomUtil.create('button', 'map-home-btn');
+                    btn.type = 'button';
+                    btn.title = 'Back to Düsseldorf Airport';
+                    btn.innerHTML = '⌂ DUS';
+                    L.DomEvent.disableClickPropagation(btn);
+                    L.DomEvent.on(btn, 'click', resetMap);
+                    return btn;
+                }
+            });
+            new HomeControl().addTo(flightMap);
+
+            // Dragging the map by hand stops following
+            flightMap.on('dragstart', () => stopFollowing());
+            flightMap.on('moveend', () => { if (!followId) pollMapFlights(); });
+            document.getElementById('map-follow-stop').addEventListener('click', e => { e.stopPropagation(); stopFollowing(); });
+
             window.addEventListener('resize', () => flightMap.invalidateSize());
             setTimeout(() => flightMap.invalidateSize(), 0);
+
+            setInterval(pollMapFlights, MAP_POLL_MS);
+            setInterval(mapTick, MAP_TICK_MS);
+            pollMapFlights();
         }
 
-        function planeIcon(heading, color, size) {
+        function planeRole(f) {
+            if (fr24FlightData.some(v => v.id === f.id)) return 'visible';
+            if (f.destination_iata === 'DUS') return 'arrival';
+            if (f.origin_iata === 'DUS') return 'departure';
+            return 'other';
+        }
+
+        function planeIcon(f, role, following) {
+            const size = role === 'visible' ? 30 : role === 'other' ? 18 : 24;
+            const color = PLANE_COLORS[role];
+            const label = role !== 'other' || following
+                ? `<span class="plane-label" style="border-color:${color}">${f.flight_number || f.callsign || ''}</span>` : '';
             return L.divIcon({
-                className: 'plane-marker',
+                className: `plane-marker${following ? ' following' : ''}${role === 'other' ? ' minor' : ''}`,
                 iconSize: [size, size],
                 iconAnchor: [size / 2, size / 2],
-                html: `<svg viewBox="0 0 24 24" style="transform: rotate(${heading || 0}deg)"><path d="${PLANE_SVG_PATH}" fill="${color}"/></svg>`
+                html: `<svg viewBox="0 0 24 24" style="transform: rotate(${f.heading || 0}deg)"><path d="${PLANE_SVG_PATH}" fill="${color}"/></svg>${label}`
             });
         }
 
-        function updateMapMarkers() {
-            if (!flightMap || !planeLayer) return;
-            planeLayer.clearLayers();
+        function planeTooltip(f) {
+            const upcoming = dusUpcomingFlights.find(u => u.id === f.id);
+            const detail = f.on_ground ? 'On ground'
+                : `${(f.altitude || 0).toLocaleString('en-US')} ft · ${f.ground_speed || 0} kts${upcoming?.eta !== undefined ? ` · ~${upcoming.eta} min` : ''}`;
+            return `<strong>${f.flight_number || f.callsign || 'Unknown'}</strong> ${f.aircraft_code || ''}<br>${f.origin_iata || '?'} ✈ ${f.destination_iata || '?'}<br>${detail}`;
+        }
 
-            const visibleIds = new Set(fr24FlightData.map(f => f.id));
-            const upcomingById = new Map((dusUpcomingFlights || []).map(f => [f.id, f]));
-            const byId = new Map();
-            [...dusUpcomingFlights, ...nearbyFlights].forEach(f => {
-                if (f && f.id && f.latitude != null && f.longitude != null) byId.set(f.id, { ...byId.get(f.id), ...f });
+        // Fetch the planes in (a little more than) the area the map shows
+        async function pollMapFlights() {
+            if (!flightMap || mapPollBusy) return;
+            mapPollBusy = true;
+            try {
+                const b = flightMap.getBounds().pad(0.3);
+                const bounds = [b.getNorth(), b.getSouth(), b.getWest(), b.getEast()].map(v => v.toFixed(3)).join(',');
+                // Zoomed far out, only DUS traffic (the unfiltered feed is capped at 1500 planes)
+                const url = flightMap.getZoom() < 8 ? API_URLS.fr24AirportFeed('DUS', bounds) : API_URLS.fr24Feed(bounds);
+                const response = await fetchWithProxy(url);
+                if (!response.ok) return;
+                const flights = parseFeedFlights(await response.json());
+                const followed = followId && flights.find(f => f.id === followId);
+                updateMapPlanes(flights, followed ? null : followId);
+            } catch (error) {
+                console.warn('Map update failed:', error.message);
+            } finally {
+                mapPollBusy = false;
+            }
+        }
+
+        // keepId: a plane not in this response that must stay (the followed one).
+        // prune: remove planes that aren't in this response (false for single-plane updates).
+        function updateMapPlanes(flights, keepId, prune = true) {
+            const now = Date.now();
+            const seen = new Set();
+            flights.forEach(f => {
+                seen.add(f.id);
+                const role = planeRole(f);
+                const following = f.id === followId;
+                let p = mapPlanes.get(f.id);
+                if (!p) {
+                    p = { positions: [], marker: L.marker([f.latitude, f.longitude]).addTo(planeLayer), trail: null };
+                    p.marker.bindTooltip('', { className: 'plane-tooltip', direction: 'top', offset: [0, -14] });
+                    p.marker.on('click', () => followFlight(f.id));
+                    mapPlanes.set(f.id, p);
+                }
+                p.data = f;
+                p.lastSeen = now;
+                p.pos = [f.latitude, f.longitude];
+                p.marker.setLatLng(p.pos);
+                const iconKey = `${role}|${following}|${Math.round(f.heading || 0)}`;
+                if (p.iconKey !== iconKey) {
+                    p.marker.setIcon(planeIcon(f, role, following));
+                    p.marker.setZIndexOffset(following ? 2000 : role === 'visible' ? 1000 : role === 'other' ? 0 : 500);
+                    p.iconKey = iconKey;
+                }
+                p.marker.setTooltipContent(planeTooltip(f));
+
+                // Trail of real reported positions, for DUS traffic and the followed plane
+                const last = p.positions[p.positions.length - 1];
+                if (!last || last[0] !== f.latitude || last[1] !== f.longitude) p.positions.push([f.latitude, f.longitude]);
+                if (p.positions.length > TRAIL_POINTS) p.positions.shift();
+                if ((role !== 'other' || following) && p.positions.length > 1) {
+                    if (!p.trail) p.trail = L.polyline([], { color: PLANE_COLORS[role], weight: 2, opacity: 0.45, interactive: false }).addTo(trailLayer);
+                    p.trail.setStyle({ color: PLANE_COLORS[role] });
+                    p.trail.setLatLngs([...p.positions, p.pos]);
+                }
             });
 
-            byId.forEach(f => {
-                const upcoming = upcomingById.get(f.id);
-                let color = PLANE_COLORS.other;
-                let size = 18;
-                if (visibleIds.has(f.id)) { color = PLANE_COLORS.visible; size = 28; }
-                else if (f.destination_iata === 'DUS') { color = PLANE_COLORS.arrival; size = 22; }
-                else if (f.origin_iata === 'DUS') { color = PLANE_COLORS.departure; size = 22; }
-
-                const number = f.flight_number || f.callsign || 'Unknown';
-                const route = `${f.origin_iata || '?'} ✈ ${f.destination_iata || '?'}`;
-                const detail = f.on_ground ? 'On ground'
-                    : `${(f.altitude || 0).toLocaleString('en-US')} ft${upcoming?.eta !== undefined ? ` · ~${upcoming.eta} min` : ''}`;
-
-                L.marker([f.latitude, f.longitude], {
-                    icon: planeIcon(f.heading, color, size),
-                    zIndexOffset: visibleIds.has(f.id) ? 1000 : (color === PLANE_COLORS.other ? 0 : 500)
-                })
-                    .bindTooltip(`<strong>${number}</strong><br>${route}<br>${detail}`, { className: 'plane-tooltip', direction: 'top', offset: [0, -size / 2] })
-                    .addTo(planeLayer);
+            // Remove planes that left the area (keep the followed one)
+            if (prune) mapPlanes.forEach((p, id) => {
+                if (!seen.has(id) && id !== keepId) {
+                    planeLayer.removeLayer(p.marker);
+                    if (p.trail) trailLayer.removeLayer(p.trail);
+                    mapPlanes.delete(id);
+                }
             });
+        }
+
+        // Move airborne planes along their heading between feed updates
+        function mapTick() {
+            if (!flightMap) return;
+            const dt = MAP_TICK_MS / 1000;
+            mapPlanes.forEach(p => {
+                const f = p.data;
+                if (!f || f.on_ground || !(f.ground_speed > 30)) return;
+                const km = f.ground_speed * 1.852 / 3600 * dt;
+                const rad = (f.heading || 0) * Math.PI / 180;
+                const lat = p.pos[0] + (km * Math.cos(rad)) / 111.32;
+                const lon = p.pos[1] + (km * Math.sin(rad)) / (111.32 * Math.cos(p.pos[0] * Math.PI / 180));
+                p.pos = [lat, lon];
+                p.marker.setLatLng(p.pos);
+                if (p.trail) p.trail.setLatLngs([...p.positions, p.pos]);
+            });
+            if (followId && !mapFlying) {
+                const p = mapPlanes.get(followId);
+                if (p) flightMap.panTo(p.pos, { animate: true, duration: MAP_TICK_MS / 1000, easeLinearity: 1, noMoveStart: true });
+            }
+        }
+
+        // Follow a plane: center it and keep the map moving under it
+        function followFlight(id) {
+            if (!flightMap) return;
+            const known = mapPlanes.get(id)?.data
+                || dusUpcomingFlights.find(f => f.id === id)
+                || nearbyFlights.find(f => f.id === id);
+            if (!known || known.latitude == null) {
+                console.warn(`Flight ${id} has no position yet`);
+                return;
+            }
+            const previous = followId;
+            followId = id;
+            if (previous && previous !== id) {
+                const prev = mapPlanes.get(previous);
+                if (prev) prev.iconKey = null; // redraw without the follow ring
+            }
+            const existing = mapPlanes.get(id);
+            if (existing) existing.iconKey = null;
+            updateMapPlanes([existing ? existing.data : known], id, false); // draw with the follow ring
+            const p = mapPlanes.get(id);
+            flyMapTo(p.pos, Math.min(flightMap.getZoom(), 10), pollMapFlights); // zoom out a bit for context
+
+            const chip = document.getElementById('map-follow');
+            document.getElementById('map-follow-name').textContent =
+                `${p.data.flight_number || p.data.callsign || 'flight'} · ${p.data.origin_iata || '?'} ✈ ${p.data.destination_iata || '?'}`;
+            chip.style.display = 'flex';
+        }
+
+        function stopFollowing() {
+            if (!followId) return;
+            const p = mapPlanes.get(followId);
+            followId = null;
+            if (p) p.iconKey = null;
+            document.getElementById('map-follow').style.display = 'none';
+            pollMapFlights();
+        }
+
+        // Animated move; the per-second follow pan waits until it's done
+        function flyMapTo(center, zoom, done) {
+            mapFlying = true;
+            flightMap.once('moveend', () => {
+                mapFlying = false;
+                if (done) done();
+            });
+            flightMap.flyTo(center, zoom, { duration: 1.2 });
+        }
+
+        // Back to Düsseldorf Airport
+        function resetMap() {
+            stopFollowing();
+            if (flightMap) flyMapTo(MAP_HOME.center, MAP_HOME.zoom);
         }
 
         // Display upcoming flights from DUS Airport API
@@ -2243,7 +2500,7 @@
                     : `<div class="upcoming-eta" style="font-size: 0.95em;">${flight.status}</div>`;
 
                 return `
-                    <div class="upcoming-row ${upcomingClass}" style="cursor: pointer;" onclick="centerMapOnFlight('${flightNumber}', '${flight.origin_iata || ''}', '${flight.destination_iata || ''}')">
+                    <div class="upcoming-row ${upcomingClass}" style="cursor: pointer;" onclick="followFlight('${flight.id}')">
                         <div class="upcoming-info">
                             <div class="upcoming-flight-number">${upcomingIcon} ${flightNumber}</div>
                             <div class="upcoming-route">${route}</div>
@@ -2377,7 +2634,6 @@
             await displayFlights();
             displayUpcomingFlights();
             displayRunway();
-            if (shouldFetch) updateMapMarkers();
         }
 
         // Initial load
