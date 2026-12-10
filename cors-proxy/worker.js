@@ -26,6 +26,9 @@ const UPSTREAM_HEADERS = {
   Accept: 'application/json, text/html;q=0.9, */*;q=0.8',
 };
 
+const PLANESPOTTERS_USER_AGENT =
+  'ITQ-Plane-Spotter/1.0 (+https://github.com/github-throwaway/itq-plane-spotter)';
+
 function isAllowedOrigin(origin) {
   return ALLOWED_ORIGINS.some((o) => (typeof o === 'string' ? o === origin : o.test(origin)));
 }
@@ -71,16 +74,22 @@ export default {
       return reply(403, `Host not allowed: ${target.hostname}`, origin);
     }
 
+    // Planespotters rejects anonymous server-side clients; it wants a User-Agent
+    // with a contact URL (https://www.planespotters.net/photo/api).
+    const headers = target.hostname === 'api.planespotters.net'
+      ? { ...UPSTREAM_HEADERS, 'User-Agent': PLANESPOTTERS_USER_AGENT }
+      : UPSTREAM_HEADERS;
+
     let upstream;
     try {
-      upstream = await fetch(target.toString(), { headers: UPSTREAM_HEADERS, redirect: 'follow' });
+      upstream = await fetch(target.toString(), { headers, redirect: 'follow' });
     } catch (err) {
       return reply(502, `Upstream fetch failed: ${err.message}`, origin);
     }
 
-    const headers = new Headers(origin ? corsHeaders(origin) : {});
-    headers.set('Content-Type', upstream.headers.get('Content-Type') || 'text/plain');
-    headers.set('Cache-Control', 'no-store');
-    return new Response(upstream.body, { status: upstream.status, headers });
+    const responseHeaders = new Headers(origin ? corsHeaders(origin) : {});
+    responseHeaders.set('Content-Type', upstream.headers.get('Content-Type') || 'text/plain');
+    responseHeaders.set('Cache-Control', 'no-store');
+    return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
   },
 };
