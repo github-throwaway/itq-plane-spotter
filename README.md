@@ -24,7 +24,7 @@ Real-time aviation intelligence dashboard for Düsseldorf Airport (EDDL/DUS). Tr
 Single-page web application built with:
 - Pure HTML5, CSS3, and vanilla JavaScript
 - No build process or dependencies required
-- Direct API integration with FlightRadar24 via CORS proxy
+- Direct API integration with FlightRadar24 via a self-hosted Cloudflare Worker CORS proxy
 
 ## Running Locally
 
@@ -74,6 +74,7 @@ const REFRESH_INTERVAL_SLOW = 60000;    // 60 seconds when no activity
 ```
 itq-plane-spotter/
 ├── index.html          # Complete web application
+├── cors-proxy/         # Cloudflare Worker CORS proxy (worker.js, wrangler.toml)
 ├── .gitignore         # Git ignore rules
 └── README.md          # This file
 ```
@@ -120,6 +121,24 @@ To deploy your own:
 3. Select the main branch as source
 4. Access at `https://your-username.github.io/itq-plane-spotter`
 
+## CORS Proxy (Cloudflare Worker)
+
+The browser can't call the flight and ATIS APIs directly, so requests go through a small proxy in `cors-proxy/worker.js`. It only forwards to the hosts the dashboard needs, and only answers the site's own origin and localhost. (It replaces corsproxy.io, which no longer accepts requests without an API key.)
+
+Deploy it once with a free Cloudflare account:
+
+```bash
+cd cors-proxy
+npx wrangler login
+npx wrangler deploy
+```
+
+Then set `CORS_PROXY` in `index.html` to the URL wrangler prints, followed by `/?url=`:
+
+```javascript
+const CORS_PROXY = 'https://itq-cors-proxy.<your-subdomain>.workers.dev/?url=';
+```
+
 ## Troubleshooting
 
 ### No flights showing
@@ -129,10 +148,10 @@ To deploy your own:
 - Check if FlightRadar24 is accessible in your region
 
 ### CORS proxy issues
-The app uses a CORS proxy to access FlightRadar24 APIs. If you encounter issues:
-- Try a different browser
-- Check browser console for specific errors
-- Verify the CORS proxy service is operational
+The app reaches FlightRadar24, Planespotters and ATIS Guru through its own CORS proxy, a Cloudflare Worker in `cors-proxy/`. If no data loads:
+- Check the browser console for errors on requests to the `workers.dev` URL
+- Make sure the worker is deployed and `CORS_PROXY` in `index.html` points at it
+- If you serve the site from another domain, add it to `ALLOWED_ORIGINS` in `cors-proxy/worker.js` and redeploy
 
 ## License
 

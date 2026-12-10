@@ -1195,7 +1195,8 @@
         // ===== CONSTANTS =====
         const USE_LOCAL_API = false; // Set to true only if running backend locally (npm start)
         const LOCAL_API_BASE = 'http://localhost:3000/api';
-        const CORS_PROXY = 'https://corsproxy.io/?';
+        // Our own Cloudflare Worker proxy (source in cors-proxy/).
+        const CORS_PROXY = 'https://itq-cors-proxy.dus-planespotter.workers.dev/?url=';
         const API_URLS = {
             // FlightRadarAPI backend endpoints (only used if USE_LOCAL_API = true)
             localFlights: (north, south, west, east) => `${LOCAL_API_BASE}/flights?north=${north}&south=${south}&west=${west}&east=${east}`,
@@ -1203,12 +1204,17 @@
             localAirport: (iata) => `${LOCAL_API_BASE}/airport/${iata}`,
             // Direct FlightRadar24 API endpoints (work on GitHub Pages via CORS proxy)
             fr24Feed: (bounds) => `https://data-cloud.flightradar24.com/zones/fcgi/feed.js?bounds=${bounds}&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=1&air=1&vehicles=0&estimated=1&maxage=14400&gliders=0&stats=0`,
+            // Same feed, filtered to flights to/from one airport (used for the Upcoming list)
+            fr24AirportFeed: (iata, bounds) => `https://data-cloud.flightradar24.com/zones/fcgi/feed.js?bounds=${bounds}&airport=${iata}&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=1&air=1&vehicles=0&estimated=1&maxage=14400&gliders=0&stats=0`,
             fr24Details: (flightId) => `https://data-live.flightradar24.com/clickhandler/?flight=${flightId}`,
             fr24Airport: (iata) => `https://api.flightradar24.com/common/v1/airport.json?code=${iata}&plugin[]=schedule&plugin[]=details&limit=100&page=1`,
             // Other APIs
             planespotters: (registration) => `https://api.planespotters.net/pub/photos/reg/${registration}`,
             atis: 'https://atis.guru/atis/EDDL'
         };
+        // DUS airport reference point, and an area wide enough for ~2 hours of inbound flights
+        const DUS_POSITION = { lat: 51.2895, lon: 6.7668 };
+        const UPCOMING_BOUNDS = '72,25,-30,50';
         const REFRESH_INTERVAL_FAST = 15000; // 15 seconds when planes are nearby
         const REFRESH_INTERVAL_NORMAL = 30000; // 30 seconds when moderate activity
         const REFRESH_INTERVAL_SLOW = 60000; // 60 seconds when no activity
@@ -1349,6 +1355,7 @@
         let activeRunways = { arrivals: [], departures: [] };
         let lastATISFetch = 0;
         let dusUpcomingFlights = [];
+        let upcomingLoaded = false;
         let enrichedFlightCache = new Map(); // Cache for flight details to avoid re-fetching
 
         // Check if plane is in viewing area
@@ -1479,6 +1486,38 @@
             }
         }
 
+        // Parse an FR24 feed response (each key is a flight id, value is an array)
+        function parseFeedFlights(data) {
+            const flights = [];
+            for (const [key, value] of Object.entries(data)) {
+                if (!Array.isArray(value) || value.length < 18) continue;
+
+                const flightData = {
+                    id: key,
+                    icao24: value[0],
+                    latitude: value[1],
+                    longitude: value[2],
+                    heading: value[3],
+                    altitude: value[4],
+                    ground_speed: value[5],
+                    squawk: value[6],
+                    aircraft_code: value[8],
+                    registration: value[9],
+                    timestamp: value[10],
+                    origin_iata: value[11],
+                    destination_iata: value[12],
+                    flight_number: value[13],
+                    on_ground: value[14],
+                    vertical_speed: value[15],
+                    callsign: value[16],
+                    airline_icao: value[18]
+                };
+
+                flights.push(flightData);
+            }
+            return flights;
+        }
+
         // Direct API fetch for flights (fallback or primary for GitHub Pages)
         async function fetchFlightRadar24DataDirect() {
             try {
@@ -1488,38 +1527,7 @@
                 const response = await fetchWithProxy(apiUrl);
 
                 if (response.ok) {
-                    const data = await response.json();
-                    const flights = [];
-
-                    // Parse FR24 data (each key is a flight, value is array)
-                    for (const [key, value] of Object.entries(data)) {
-                        if (!Array.isArray(value) || value.length < 18) continue;
-
-                        const flightData = {
-                            id: key,
-                            icao24: value[0],
-                            latitude: value[1],
-                            longitude: value[2],
-                            heading: value[3],
-                            altitude: value[4],
-                            ground_speed: value[5],
-                            squawk: value[6],
-                            aircraft_code: value[8],
-                            registration: value[9],
-                            timestamp: value[10],
-                            origin_iata: value[11],
-                            destination_iata: value[12],
-                            flight_number: value[13],
-                            on_ground: value[14],
-                            vertical_speed: value[15],
-                            callsign: value[16],
-                            airline_icao: value[18]
-                        };
-
-                        flights.push(flightData);
-                    }
-
-                    return flights;
+                    return parseFeedFlights(await response.json());
                 }
 
                 return [];
@@ -1642,9 +1650,10 @@
 
                 // Update map stats even when no flights
                 document.getElementById('visible-count').textContent = '0';
-                document.getElementById('upcoming-count').textContent = dusUpcomingFlights?.length || 0;
-                if (dusUpcomingFlights?.length > 0 && dusUpcomingFlights[0].eta !== undefined) {
-                    document.getElementById('next-arrival').textContent = dusUpcomingFlights[0].eta;
+                const upcomingList = getUpcomingNotVisible();
+                document.getElementById('upcoming-count').textContent = upcomingList.length;
+                if (upcomingList.length > 0 && upcomingList[0].eta !== undefined) {
+                    document.getElementById('next-arrival').textContent = upcomingList[0].eta;
                 } else {
                     document.getElementById('next-arrival').textContent = '--';
                 }
@@ -1853,9 +1862,10 @@
 
             // Update map stats
             document.getElementById('visible-count').textContent = enrichedFlights.length;
-            document.getElementById('upcoming-count').textContent = dusUpcomingFlights.length;
-            if (dusUpcomingFlights.length > 0 && dusUpcomingFlights[0].eta !== undefined) {
-                document.getElementById('next-arrival').textContent = dusUpcomingFlights[0].eta;
+            const upcomingList = getUpcomingNotVisible();
+            document.getElementById('upcoming-count').textContent = upcomingList.length;
+            if (upcomingList.length > 0 && upcomingList[0].eta !== undefined) {
+                document.getElementById('next-arrival').textContent = upcomingList[0].eta;
             } else {
                 document.getElementById('next-arrival').textContent = '--';
             }
@@ -1944,282 +1954,71 @@
         }
 
         // Fetch upcoming flights from FlightRadarAPI backend or direct
+        // Build the Upcoming list from the live feed, filtered to DUS flights.
+        // (FR24's airport schedule API blocks requests from our proxy, so
+        // arrivals are flights in the air headed for DUS with an ETA from
+        // distance and ground speed, and departures are DUS departures that
+        // are on the ground at the airport.)
         async function fetchDUSUpcomingFlights() {
             try {
-                await fetchATIS();
-                let upcoming = [];
-
-                // Check runway configuration
+                // Same runway logic as before: arrivals take priority, both if no ATIS
                 const hasArrivalRunway = activeRunways.arrivals.length > 0;
                 const hasDepartureRunway = activeRunways.departures.length > 0;
-
-                // If no ATIS data, fetch both
                 const fetchBoth = !hasArrivalRunway && !hasDepartureRunway;
+                const fetchArrivals = fetchBoth || hasArrivalRunway;
+                const fetchDepartures = fetchBoth || (!hasArrivalRunway && hasDepartureRunway);
 
-                // Determine what to fetch based on runway configuration
-                // Prioritize arrivals over departures (same as visible planes)
-                let fetchArrivals = false;
-                let fetchDepartures = false;
-
-                if (fetchBoth) {
-                    // No ATIS data - fetch both
-                    fetchArrivals = true;
-                    fetchDepartures = true;
-                } else if (hasArrivalRunway) {
-                    // Only fetch arrivals when arrival runway is active
-                    fetchArrivals = true;
-                    fetchDepartures = false;
-                } else if (hasDepartureRunway) {
-                    // Only fetch departures when only departure runway is active
-                    fetchArrivals = false;
-                    fetchDepartures = true;
+                const response = await fetchWithProxy(API_URLS.fr24AirportFeed('DUS', UPCOMING_BOUNDS));
+                if (!response.ok) {
+                    console.warn(`Upcoming flights feed failed: HTTP ${response.status}`);
+                    return dusUpcomingFlights; // keep the last good list
                 }
+                const flights = parseFeedFlights(await response.json());
 
-                let airportData = null;
+                const arrivals = [];
+                const departures = [];
 
-                // Try backend first if enabled
-                if (USE_LOCAL_API) {
-                    try {
-                        const response = await fetch(API_URLS.localAirport('DUS'));
-                        if (response.ok) {
-                            const data = await response.json();
-                            airportData = data.airport;
+                flights.forEach(flight => {
+                    const distanceKm = calculateDistance(flight.latitude, flight.longitude, DUS_POSITION.lat, DUS_POSITION.lon);
+                    const entry = {
+                        id: flight.id,
+                        flight_number: flight.flight_number || flight.callsign || '',
+                        origin_iata: flight.origin_iata,
+                        destination_iata: flight.destination_iata,
+                        latitude: flight.latitude,
+                        longitude: flight.longitude
+                    };
+
+                    if (fetchArrivals && flight.destination_iata === 'DUS' && !flight.on_ground && flight.ground_speed > 80) {
+                        // Straight-line time plus a few minutes for the approach pattern
+                        const minutes = distanceKm / (flight.ground_speed * 1.852) * 60;
+                        const eta = Math.round(minutes + (distanceKm > 50 ? 6 : 1));
+                        if (eta < 120) {
+                            arrivals.push({ ...entry, eta, isArrival: true });
                         }
-                    } catch (err) {
-                        console.warn('Backend unavailable for airport data, using direct FR24 API');
+                    } else if (fetchDepartures && flight.origin_iata === 'DUS' && flight.on_ground && distanceKm < 5) {
+                        departures.push({ ...entry, status: flight.ground_speed > 5 ? 'Taxiing' : 'At gate', isArrival: false });
                     }
-                }
+                });
 
-                // Fallback to direct FR24 API
-                if (!airportData) {
-                    const response = await fetchWithProxy(API_URLS.fr24Airport('DUS'));
-                    if (response.ok) {
-                        const data = await response.json();
-                        airportData = data.result?.response?.airport?.pluginData?.schedule;
-                    }
-                }
+                arrivals.sort((x, y) => x.eta - y.eta);
+                // Taxiing aircraft leave first
+                departures.sort((x, y) => (x.status === 'Taxiing' ? 0 : 1) - (y.status === 'Taxiing' ? 0 : 1));
 
-                if (!airportData) {
-                    console.warn('No airport data available');
-                    dusUpcomingFlights = [];
-                    return [];
-                }
-
-                // Process arrivals only if flag is set
-                if (fetchArrivals && airportData.arrivals) {
-                    const arrivals = Array.isArray(airportData.arrivals) ? airportData.arrivals : (airportData.arrivals.data || []);
-                    arrivals.forEach(flight => {
-                        let time = null;
-                        let flightNumber = '';
-                        let originIata = '';
-                        let actualArrivalTime = null;
-
-                        // Handle data from backend (FlightRadarAPI library format)
-                        if (flight.time && flight.time.scheduled) {
-                            // Use estimated time if available, otherwise use scheduled
-                            const estimatedTime = flight.time.estimated?.arrival || flight.time.real?.arrival;
-                            time = new Date((estimatedTime || flight.time.scheduled.arrival) * 1000);
-                            flightNumber = flight.identification?.number?.default || flight.identification?.callsign || '';
-                            originIata = flight.airport?.origin?.code?.iata || '';
-                            actualArrivalTime = flight.time.real?.arrival ? new Date(flight.time.real.arrival * 1000) : null;
-                        }
-                        // Handle data from direct FR24 API
-                        else if (flight.flight && flight.flight.time) {
-                            // Use estimated time if available, otherwise use scheduled
-                            const estimatedTime = flight.flight.time.estimated?.arrival || flight.flight.time.real?.arrival;
-                            const schedTime = estimatedTime || flight.flight.time.scheduled?.arrival;
-                            if (schedTime) {
-                                time = new Date(schedTime * 1000);
-                                flightNumber = flight.flight.identification?.number?.default || flight.flight.identification?.callsign || '';
-                                originIata = flight.flight.airport?.origin?.code?.iata || '';
-                                actualArrivalTime = flight.flight.time.real?.arrival ? new Date(flight.flight.time.real.arrival * 1000) : null;
-                            }
-                        }
-
-                        if (time) {
-                            const now = new Date();
-
-                            // Skip if flight has already landed
-                            if (actualArrivalTime && actualArrivalTime < now) {
-                                return;
-                            }
-
-                            const minutesAway = Math.round((time - now) / 60000);
-
-                            if (minutesAway > -10 && minutesAway < 120) {
-                                upcoming.push({
-                                    flight_number: flightNumber,
-                                    origin_iata: originIata,
-                                    destination_iata: 'DUS',
-                                    eta: minutesAway > 0 ? minutesAway : 0,
-                                    time: time,
-                                    isArrival: true
-                                });
-                            }
-                        }
-                    });
-                }
-
-                // Process departures only if flag is set
-                if (fetchDepartures && airportData.departures) {
-                    const departures = Array.isArray(airportData.departures) ? airportData.departures : (airportData.departures.data || []);
-                    departures.forEach(flight => {
-                        let time = null;
-                        let flightNumber = '';
-                        let destIata = '';
-                        let actualDepartureTime = null;
-
-                        // Handle data from backend (FlightRadarAPI library format)
-                        if (flight.time && flight.time.scheduled) {
-                            // Use estimated time if available, otherwise use scheduled
-                            const estimatedTime = flight.time.estimated?.departure || flight.time.real?.departure;
-                            time = new Date((estimatedTime || flight.time.scheduled.departure) * 1000);
-                            flightNumber = flight.identification?.number?.default || flight.identification?.callsign || '';
-                            destIata = flight.airport?.destination?.code?.iata || '';
-                            actualDepartureTime = flight.time.real?.departure ? new Date(flight.time.real.departure * 1000) : null;
-                        }
-                        // Handle data from direct FR24 API
-                        else if (flight.flight && flight.flight.time) {
-                            // Use estimated time if available, otherwise use scheduled
-                            const estimatedTime = flight.flight.time.estimated?.departure || flight.flight.time.real?.departure;
-                            const schedTime = estimatedTime || flight.flight.time.scheduled?.departure;
-                            if (schedTime) {
-                                time = new Date(schedTime * 1000);
-                                flightNumber = flight.flight.identification?.number?.default || flight.flight.identification?.callsign || '';
-                                destIata = flight.flight.airport?.destination?.code?.iata || '';
-                                actualDepartureTime = flight.flight.time.real?.departure ? new Date(flight.flight.time.real.departure * 1000) : null;
-                            }
-                        }
-
-                        if (time) {
-                            const now = new Date();
-
-                            // Skip if flight has already departed
-                            if (actualDepartureTime && actualDepartureTime < now) {
-                                return;
-                            }
-
-                            const minutesAway = Math.round((time - now) / 60000);
-
-                            if (minutesAway > -10 && minutesAway < 120) {
-                                upcoming.push({
-                                    flight_number: flightNumber,
-                                    origin_iata: 'DUS',
-                                    destination_iata: destIata,
-                                    eta: minutesAway > 0 ? minutesAway : 0,
-                                    time: time,
-                                    isArrival: false
-                                });
-                            }
-                        }
-                    });
-                }
-
-                // Sort by time (soonest first)
-                upcoming.sort((a, b) => a.time - b.time);
-
-                // If no flights found for today, get first 3 flights for tomorrow
-                if (upcoming.length === 0) {
-                    console.log('No flights found for today, fetching tomorrow\'s flights...');
-                    const tomorrowFlights = [];
-                    const now = new Date();
-                    const endOfToday = new Date(now);
-                    endOfToday.setHours(23, 59, 59, 999);
-                    const endOfTomorrow = new Date(endOfToday);
-                    endOfTomorrow.setDate(endOfTomorrow.getDate() + 1);
-
-                    // Process arrivals for tomorrow
-                    if (fetchArrivals && airportData.arrivals) {
-                        const arrivals = Array.isArray(airportData.arrivals) ? airportData.arrivals : (airportData.arrivals.data || []);
-                        arrivals.forEach(flight => {
-                            let time = null;
-                            let flightNumber = '';
-                            let originIata = '';
-
-                            if (flight.time && flight.time.scheduled) {
-                                const estimatedTime = flight.time.estimated?.arrival || flight.time.real?.arrival;
-                                time = new Date((estimatedTime || flight.time.scheduled.arrival) * 1000);
-                                flightNumber = flight.identification?.number?.default || flight.identification?.callsign || '';
-                                originIata = flight.airport?.origin?.code?.iata || '';
-                            } else if (flight.flight && flight.flight.time) {
-                                const estimatedTime = flight.flight.time.estimated?.arrival || flight.flight.time.real?.arrival;
-                                const schedTime = estimatedTime || flight.flight.time.scheduled?.arrival;
-                                if (schedTime) {
-                                    time = new Date(schedTime * 1000);
-                                    flightNumber = flight.flight.identification?.number?.default || flight.flight.identification?.callsign || '';
-                                    originIata = flight.flight.airport?.origin?.code?.iata || '';
-                                }
-                            }
-
-                            if (time && time > endOfToday && time <= endOfTomorrow) {
-                                tomorrowFlights.push({
-                                    flight_number: flightNumber,
-                                    origin_iata: originIata,
-                                    destination_iata: 'DUS',
-                                    time: time,
-                                    isArrival: true,
-                                    isTomorrow: true
-                                });
-                            }
-                        });
-                    }
-
-                    // Process departures for tomorrow
-                    if (fetchDepartures && airportData.departures) {
-                        const departures = Array.isArray(airportData.departures) ? airportData.departures : (airportData.departures.data || []);
-                        departures.forEach(flight => {
-                            let time = null;
-                            let flightNumber = '';
-                            let destIata = '';
-
-                            if (flight.time && flight.time.scheduled) {
-                                const estimatedTime = flight.time.estimated?.departure || flight.time.real?.departure;
-                                time = new Date((estimatedTime || flight.time.scheduled.departure) * 1000);
-                                flightNumber = flight.identification?.number?.default || flight.identification?.callsign || '';
-                                destIata = flight.airport?.destination?.code?.iata || '';
-                            } else if (flight.flight && flight.flight.time) {
-                                const estimatedTime = flight.flight.time.estimated?.departure || flight.flight.time.real?.departure;
-                                const schedTime = estimatedTime || flight.flight.time.scheduled?.departure;
-                                if (schedTime) {
-                                    time = new Date(schedTime * 1000);
-                                    flightNumber = flight.flight.identification?.number?.default || flight.flight.identification?.callsign || '';
-                                    destIata = flight.flight.airport?.destination?.code?.iata || '';
-                                }
-                            }
-
-                            if (time && time > endOfToday && time <= endOfTomorrow) {
-                                tomorrowFlights.push({
-                                    flight_number: flightNumber,
-                                    origin_iata: 'DUS',
-                                    destination_iata: destIata,
-                                    time: time,
-                                    isArrival: false,
-                                    isTomorrow: true
-                                });
-                            }
-                        });
-                    }
-
-                    // Sort and take first 3
-                    tomorrowFlights.sort((a, b) => a.time - b.time);
-                    upcoming = tomorrowFlights.slice(0, 3);
-                    console.log(`Found ${upcoming.length} flights for tomorrow:`, upcoming.map(f => `${f.flight_number} at ${new Date(f.time).toLocaleTimeString()}`));
-                }
-
-                console.log(`Total upcoming flights to display: ${upcoming.length}`);
-                dusUpcomingFlights = upcoming;
-                return upcoming;
+                dusUpcomingFlights = [...arrivals, ...departures];
+                upcomingLoaded = true;
+                console.log(`Upcoming: ${arrivals.length} arrivals, ${departures.length} departures`);
+                return dusUpcomingFlights;
             } catch (error) {
                 console.error('Error fetching upcoming flights:', error.message);
-                dusUpcomingFlights = [];
-                return [];
+                return dusUpcomingFlights;
             }
         }
 
         // Center map on a specific flight
         async function centerMapOnFlight(flightNumber, originIata, destIata) {
-            // Find the flight in upcomingFlightData (which has coordinates)
-            let flight = upcomingFlightData.find(f => {
+            // Find the flight in the Upcoming list or upcomingFlightData (both have coordinates)
+            let flight = [...dusUpcomingFlights, ...upcomingFlightData].find(f => {
                 const fNum = f.flight_number || f.callsign || '';
                 return fNum.trim() === flightNumber.trim() &&
                        f.origin_iata === originIata &&
@@ -2291,45 +2090,38 @@
         }
 
         // Display upcoming flights from DUS Airport API
+        // Upcoming flights that aren't already shown in the visible-planes section
+        function getUpcomingNotVisible() {
+            return (dusUpcomingFlights || []).filter(dusFlight =>
+                !fr24FlightData.some(visibleFlight => visibleFlight.id === dusFlight.id)
+            );
+        }
+
         function displayUpcomingFlights() {
             const container = document.getElementById('upcoming-container');
             const titleElement = document.getElementById('upcoming-title');
 
+            if (titleElement) titleElement.textContent = 'Upcoming';
+
             if (!dusUpcomingFlights?.length) {
-                if (titleElement) titleElement.textContent = 'Upcoming';
                 container.innerHTML = `
                     <div style="text-align: center; padding: 20px; color: var(--white-semi); font-size: 0.9em;">
-                        Scanning for flights...
+                        ${upcomingLoaded ? 'No flights inbound right now' : 'Scanning for flights...'}
                     </div>
                 `;
                 return;
             }
 
             // Filter out flights that are already visible in the detailed view
-            const filteredUpcoming = dusUpcomingFlights.filter(dusFlight => {
-                return !fr24FlightData.some(visibleFlight => {
-                    const visibleFlightNumber = visibleFlight.flight_number || visibleFlight.callsign || '';
-                    const dusFlightNumber = dusFlight.flight_number || '';
-                    return visibleFlightNumber.trim() === dusFlightNumber.trim() &&
-                           visibleFlight.origin_iata === dusFlight.origin_iata &&
-                           visibleFlight.destination_iata === dusFlight.destination_iata;
-                });
-            });
+            const filteredUpcoming = getUpcomingNotVisible();
 
             if (!filteredUpcoming.length) {
-                if (titleElement) titleElement.textContent = 'Upcoming';
                 container.innerHTML = `
                     <div style="text-align: center; padding: 20px; color: var(--white-semi); font-size: 0.9em;">
-                        No more flights for today
+                        No more flights inbound right now
                     </div>
                 `;
                 return;
-            }
-
-            // Update title based on whether showing tomorrow's flights
-            const showingTomorrow = filteredUpcoming.some(f => f.isTomorrow);
-            if (titleElement) {
-                titleElement.textContent = showingTomorrow ? 'Tomorrow' : 'Upcoming';
             }
 
             // Show ALL upcoming flights
@@ -2340,22 +2132,10 @@
                 const upcomingClass = flight.isArrival ? 'arrival' : 'departure';
                 const upcomingIcon = flight.isArrival ? '🛬' : '🛫';
 
-                // Format display based on whether it's today or tomorrow
-                let timeDisplay = '';
-                if (flight.isTomorrow) {
-                    // Show formatted time for tomorrow's flights
-                    const flightTime = new Date(flight.time);
-                    const hours = String(flightTime.getHours()).padStart(2, '0');
-                    const minutes = String(flightTime.getMinutes()).padStart(2, '0');
-                    timeDisplay = `
-                        <div class="upcoming-eta" style="font-size: 1.1em;">${hours}:${minutes}</div>
-                        <div style="font-size: 0.65em; color: var(--white-semi); margin-top: 2px;">Tomorrow</div>
-                    `;
-                } else {
-                    // Show ETA in minutes for today's flights
-                    const eta = flight.eta !== undefined ? flight.eta : '?';
-                    timeDisplay = `<div class="upcoming-eta">~${eta} min</div>`;
-                }
+                // Arrivals show minutes to touchdown, departures their ground status
+                const timeDisplay = flight.isArrival
+                    ? `<div class="upcoming-eta">~${flight.eta} min</div>`
+                    : `<div class="upcoming-eta" style="font-size: 0.95em;">${flight.status}</div>`;
 
                 return `
                     <div class="upcoming-row ${upcomingClass}" style="cursor: pointer;" onclick="centerMapOnFlight('${flightNumber}', '${flight.origin_iata || ''}', '${flight.destination_iata || ''}')">
@@ -2414,7 +2194,7 @@
                     <div style="font-size: 1.1em; font-weight: 600; color: var(--white); margin-bottom: 10px;">
                         Active Runway ${runway}
                     </div>
-                    <img src="${runwayImageUrl}" alt="Runway ${runway}" style="width: 100%; max-width: 250px; height: auto;" onerror="this.parentElement.innerHTML='<div style=\'color: var(--white-semi); padding: 20px;\'>Runway ${runway} in use</div>'">
+                    <img src="${runwayImageUrl}" alt="Runway ${runway}" style="width: 100%; max-width: 250px; height: auto;" onerror="this.parentElement.innerHTML='<div style=\\'color: var(--white-semi); padding: 20px;\\'>Runway ${runway} in use</div>'">
                 </div>
             `;
         }
