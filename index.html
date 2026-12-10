@@ -8,6 +8,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <style>
         * {
             margin: 0;
@@ -598,13 +600,39 @@
             box-shadow: none;
         }
 
-        .map-container iframe {
-            width: 100%;
-            height: 100%;
-            border: 0;
+        /* Leaflet map fills the container above the stats bar */
+        #flight-map {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 120px;
+            background: var(--darker-blue);
         }
 
-        /* Block FlightRadar24 app store badges with overlay */
+        /* Darken the OpenStreetMap tiles */
+        #flight-map .leaflet-tile-pane {
+            filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
+        }
+
+        .plane-marker {
+            background: none;
+            border: none;
+        }
+
+        .plane-marker svg {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+        }
+
+        .leaflet-tooltip.plane-tooltip {
+            font-family: 'Inter', sans-serif;
+            font-size: 12px;
+            line-height: 1.35;
+        }
+
+        /* Stats bar below the map */
         .map-badges-blocker {
             position: absolute;
             bottom: 0;
@@ -851,6 +879,10 @@
                 height: 70px;
                 gap: 15px;
                 padding: 10px;
+            }
+
+            #flight-map {
+                bottom: 70px;
             }
 
             .map-stat-value {
@@ -1151,7 +1183,7 @@
             <div class="map-panel">
                 <h2 class="section-title" style="cursor: pointer;" onclick="resetMap()">Live Map</h2>
                 <div class="map-container">
-                    <iframe id="map-iframe" src="https://www.flightradar24.com/simple_index.php?lat=51.305&lon=6.825&z=13" allowfullscreen></iframe>
+                    <div id="flight-map"></div>
                     <div class="map-badges-blocker" onclick="resetMap()" style="cursor: pointer;">
                         <div class="map-stat">
                             <div class="map-stat-value" id="visible-count">0</div>
@@ -1356,6 +1388,7 @@
         let lastATISFetch = 0;
         let dusUpcomingFlights = [];
         let upcomingLoaded = false;
+        let nearbyFlights = []; // every flight in SEARCH_BOUNDS, for the map
         let enrichedFlightCache = new Map(); // Cache for flight details to avoid re-fetching
 
         // Check if plane is in viewing area
@@ -1454,6 +1487,8 @@
                     // Use direct FR24 API
                     flights = await fetchFlightRadar24DataDirect();
                 }
+
+                nearbyFlights = flights;
 
                 // Filter flights based on runway configuration
                 const filteredFlights = flights.filter(shouldShowFlight);
@@ -1986,7 +2021,10 @@
                         origin_iata: flight.origin_iata,
                         destination_iata: flight.destination_iata,
                         latitude: flight.latitude,
-                        longitude: flight.longitude
+                        longitude: flight.longitude,
+                        heading: flight.heading,
+                        altitude: flight.altitude,
+                        on_ground: flight.on_ground
                     };
 
                     if (fetchArrivals && flight.destination_iata === 'DUS' && !flight.on_ground && flight.ground_speed > 80) {
@@ -2070,12 +2108,8 @@
                 }
             }
 
-            if (flight && flight.latitude && flight.longitude) {
-                const mapIframe = document.getElementById('map-iframe');
-                if (mapIframe) {
-                    const newSrc = `https://www.flightradar24.com/simple_index.php?lat=${flight.latitude}&lon=${flight.longitude}&z=11`;
-                    mapIframe.src = newSrc;
-                }
+            if (flight && flight.latitude && flight.longitude && flightMap) {
+                flightMap.flyTo([flight.latitude, flight.longitude], 10, { duration: 1 });
             } else {
                 console.warn(`Flight ${flightNumber} is not being tracked yet (may still be on ground or outside tracking area)`);
             }
@@ -2083,10 +2117,81 @@
 
         // Reset map to default position
         function resetMap() {
-            const mapIframe = document.getElementById('map-iframe');
-            if (mapIframe) {
-                mapIframe.src = 'https://www.flightradar24.com/simple_index.php?lat=51.305&lon=6.825&z=13';
+            if (flightMap) {
+                flightMap.flyTo(MAP_HOME.center, MAP_HOME.zoom, { duration: 1 });
             }
+        }
+
+        // ===== LIVE MAP (Leaflet) =====
+        // FlightRadar24 no longer allows its map to be embedded, so we draw our own
+        // from the feed data we already fetch.
+        const MAP_HOME = { center: [51.305, 6.825], zoom: 12 };
+        const PLANE_COLORS = { visible: '#ff6b35', arrival: '#10b981', departure: '#f59e0b', other: '#ffffff' };
+        const PLANE_SVG_PATH = 'M12 1.5c.8 0 1.4.7 1.4 1.5v6.2l8.1 4.9v2.1l-8.1-2.5v5.2l2.6 2v1.6L12 21.3l-4 1.2v-1.6l2.6-2v-5.2l-8.1 2.5v-2.1l8.1-4.9V3c0-.8.6-1.5 1.4-1.5z';
+        let flightMap = null;
+        let planeLayer = null;
+
+        function initMap() {
+            if (typeof L === 'undefined') {
+                console.error('Leaflet failed to load; live map unavailable');
+                return;
+            }
+            flightMap = L.map('flight-map', { zoomControl: false, attributionControl: true })
+                .setView(MAP_HOME.center, MAP_HOME.zoom);
+            // OpenStreetMap tiles (free with attribution), darkened via CSS to match the theme
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(flightMap);
+            // Outline of the area that counts as "visible"
+            L.rectangle([[VIEW_BOUNDS.south, VIEW_BOUNDS.west], [VIEW_BOUNDS.north, VIEW_BOUNDS.east]], {
+                color: PLANE_COLORS.visible, weight: 1, dashArray: '4 4', fill: false, interactive: false
+            }).addTo(flightMap);
+            planeLayer = L.layerGroup().addTo(flightMap);
+            window.addEventListener('resize', () => flightMap.invalidateSize());
+            setTimeout(() => flightMap.invalidateSize(), 0);
+        }
+
+        function planeIcon(heading, color, size) {
+            return L.divIcon({
+                className: 'plane-marker',
+                iconSize: [size, size],
+                iconAnchor: [size / 2, size / 2],
+                html: `<svg viewBox="0 0 24 24" style="transform: rotate(${heading || 0}deg)"><path d="${PLANE_SVG_PATH}" fill="${color}"/></svg>`
+            });
+        }
+
+        function updateMapMarkers() {
+            if (!flightMap || !planeLayer) return;
+            planeLayer.clearLayers();
+
+            const visibleIds = new Set(fr24FlightData.map(f => f.id));
+            const upcomingById = new Map((dusUpcomingFlights || []).map(f => [f.id, f]));
+            const byId = new Map();
+            [...dusUpcomingFlights, ...nearbyFlights].forEach(f => {
+                if (f && f.id && f.latitude != null && f.longitude != null) byId.set(f.id, { ...byId.get(f.id), ...f });
+            });
+
+            byId.forEach(f => {
+                const upcoming = upcomingById.get(f.id);
+                let color = PLANE_COLORS.other;
+                let size = 18;
+                if (visibleIds.has(f.id)) { color = PLANE_COLORS.visible; size = 28; }
+                else if (f.destination_iata === 'DUS') { color = PLANE_COLORS.arrival; size = 22; }
+                else if (f.origin_iata === 'DUS') { color = PLANE_COLORS.departure; size = 22; }
+
+                const number = f.flight_number || f.callsign || 'Unknown';
+                const route = `${f.origin_iata || '?'} ✈ ${f.destination_iata || '?'}`;
+                const detail = f.on_ground ? 'On ground'
+                    : `${(f.altitude || 0).toLocaleString('en-US')} ft${upcoming?.eta !== undefined ? ` · ~${upcoming.eta} min` : ''}`;
+
+                L.marker([f.latitude, f.longitude], {
+                    icon: planeIcon(f.heading, color, size),
+                    zIndexOffset: visibleIds.has(f.id) ? 1000 : (color === PLANE_COLORS.other ? 0 : 500)
+                })
+                    .bindTooltip(`<strong>${number}</strong><br>${route}<br>${detail}`, { className: 'plane-tooltip', direction: 'top', offset: [0, -size / 2] })
+                    .addTo(planeLayer);
+            });
         }
 
         // Display upcoming flights from DUS Airport API
@@ -2272,9 +2377,11 @@
             await displayFlights();
             displayUpcomingFlights();
             displayRunway();
+            if (shouldFetch) updateMapMarkers();
         }
 
         // Initial load
+        initMap();
         updateAndDisplayFlights();
 
         // Smart refresh system - checks frequently but only fetches when needed
