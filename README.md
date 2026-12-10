@@ -8,7 +8,7 @@ Real-time aviation intelligence dashboard for Düsseldorf Airport (EDDL/DUS). Tr
 
 - **Live Flight Tracking**: Real-time visualization of aircraft in the viewing area using FlightRadar24 data
 - **Upcoming Flights**: Preview of flights approaching within 2 hours
-- **Interactive Map**: FlightRadar24 embedded map centered on the airport
+- **Interactive Map**: Live map (Leaflet + OpenStreetMap) with every nearby plane drawn from the FlightRadar24 feed
 - **Weather Information**: Live METAR data for EDDL
 - **Active Runway**: Current runway configuration based on ATIS
 - **Flight Details**: Comprehensive information including:
@@ -90,6 +90,7 @@ itq-plane-spotter/
 - [Planespotters.net](https://www.planespotters.net/) - Aircraft photos
 - [ATIS Guru](https://atis.guru/) - Runway information
 - [METAR-TAF.com](https://metar-taf.com/) - Weather data
+- [OpenStreetMap](https://www.openstreetmap.org/) via [Leaflet](https://leafletjs.com/) - Map
 
 ## Features in Detail
 
@@ -108,7 +109,7 @@ itq-plane-spotter/
 - **Approach status**: Scheduled time primary, estimated struck through (switched)
 
 ### Map Alignment
-The FlightRadar24 map center matches the VIEW_BOUNDS area monitored by the API.
+The map starts centered on the VIEW_BOUNDS area, which is outlined with a dashed box.
 
 ## Deployment
 
