@@ -2214,17 +2214,19 @@
         const MAP_HOME = { center: [51.305, 6.825], zoom: 12 };
         const MAP_POLL_MS = 8000;
         const MAP_TICK_MS = 1000;
-        const TRAIL_POINTS = 12;
+        const TRACK_REQUEST_GAP_MS = 700; // pause between flight-history requests
+        const TRACK_MAX_TRIES = 3;
         const PLANE_COLORS = { visible: '#ff6b35', arrival: '#34d399', departure: '#fbbf24', other: '#cfe3ff' };
         const PLANE_SVG_PATH = 'M12 1.5c.8 0 1.4.7 1.4 1.5v6.2l8.1 4.9v2.1l-8.1-2.5v5.2l2.6 2v1.6L12 21.3l-4 1.2v-1.6l2.6-2v-5.2l-8.1 2.5v-2.1l8.1-4.9V3c0-.8.6-1.5 1.4-1.5z';
 
         let flightMap = null;
         let trailLayer = null;
         let planeLayer = null;
-        const mapPlanes = new Map(); // id -> { data, marker, trail, positions, role, lastSeen }
+        const mapPlanes = new Map(); // id -> { data, marker, trail, trailHead, positions, pos, lastSeen }
         let followId = null;
         let mapPollBusy = false;
         let mapFlying = false;
+        let trackLoading = false;
 
         function initMap() {
             if (typeof L === 'undefined') {
@@ -2356,25 +2358,98 @@
                 }
                 p.marker.setTooltipContent(planeTooltip(f));
 
-                // Trail of real reported positions, for DUS traffic and the followed plane
+                // Every plane draws a line behind it from its reported positions
                 const last = p.positions[p.positions.length - 1];
-                if (!last || last[0] !== f.latitude || last[1] !== f.longitude) p.positions.push([f.latitude, f.longitude]);
-                if (p.positions.length > TRAIL_POINTS) p.positions.shift();
-                if ((role !== 'other' || following) && p.positions.length > 1) {
-                    if (!p.trail) p.trail = L.polyline([], { color: PLANE_COLORS[role], weight: 2, opacity: 0.45, interactive: false }).addTo(trailLayer);
-                    p.trail.setStyle({ color: PLANE_COLORS[role] });
-                    p.trail.setLatLngs([...p.positions, p.pos]);
+                if (!last || last[0] !== f.latitude || last[1] !== f.longitude) {
+                    p.positions.push([f.latitude, f.longitude, f.timestamp || now / 1000]);
                 }
+                p.wantsTrack = following || (role !== 'other' && !f.on_ground);
+                drawTrail(p, role, following);
             });
+            loadTracks();
 
             // Remove planes that left the area (keep the followed one)
             if (prune) mapPlanes.forEach((p, id) => {
                 if (!seen.has(id) && id !== keepId) {
                     planeLayer.removeLayer(p.marker);
-                    if (p.trail) trailLayer.removeLayer(p.trail);
+                    trailLayer.removeLayer(p.trail);
+                    trailLayer.removeLayer(p.trailHead);
                     mapPlanes.delete(id);
                 }
             });
+        }
+
+        // The trail is two lines: the reported positions (long, redrawn only on feed
+        // updates) and a short head up to the gliding plane (redrawn every second).
+        function drawTrail(p, role, following) {
+            if (!p.trail) {
+                p.trail = L.polyline([], { interactive: false }).addTo(trailLayer);
+                p.trailHead = L.polyline([], { interactive: false }).addTo(trailLayer);
+            }
+            const style = {
+                color: PLANE_COLORS[role],
+                weight: following ? 3.5 : role === 'other' ? 1.5 : 2.5,
+                opacity: following ? 0.95 : role === 'other' ? 0.4 : 0.65
+            };
+            p.trail.setStyle(style).setLatLngs(p.positions.map(([lat, lon]) => [lat, lon]));
+            p.trailHead.setStyle(style);
+            drawTrailHead(p);
+        }
+
+        function drawTrailHead(p) {
+            const [lat, lon] = p.positions[p.positions.length - 1];
+            p.trailHead.setLatLngs([[lat, lon], p.pos]);
+        }
+
+        // Load the route flown so far for DUS traffic and the followed plane, one
+        // request at a time. Other planes only show what we saw ourselves, until clicked.
+        async function loadTracks() {
+            if (trackLoading) return;
+            trackLoading = true;
+            try {
+                let id;
+                while ((id = nextTrackId())) {
+                    const p = mapPlanes.get(id);
+                    p.trackTries = (p.trackTries || 0) + 1;
+                    const details = await fetchFlightDetails(id);
+                    if (details) p.trackLoaded = true;
+                    if (details?.trail?.length && mapPlanes.get(id) === p) {
+                        p.positions = mergeTrack(details.trail, p.positions);
+                        drawTrail(p, planeRole(p.data), id === followId);
+                    }
+                    await new Promise(resolve => setTimeout(resolve, TRACK_REQUEST_GAP_MS));
+                }
+            } finally {
+                trackLoading = false;
+            }
+        }
+
+        // Followed plane first, then planes on screen
+        function nextTrackId() {
+            const open = p => p && p.wantsTrack && !p.trackLoaded && (p.trackTries || 0) < TRACK_MAX_TRIES;
+            if (open(mapPlanes.get(followId))) return followId;
+            const view = flightMap.getBounds();
+            for (const [id, p] of mapPlanes) {
+                if (open(p) && view.contains(p.pos)) return id;
+            }
+            return null;
+        }
+
+        // FR24 history (newest first) + the positions we saw after it ended
+        function mergeTrack(history, seen) {
+            const track = history
+                .filter(t => Number.isFinite(t.lat) && Number.isFinite(t.lng))
+                .map(t => [t.lat, t.lng, t.ts])
+                .sort((a, b) => a[2] - b[2]);
+            if (!track.length) return seen;
+            const end = track[track.length - 1][2];
+            const newer = seen.filter(s => s[2] > end);
+            const merged = [...track, ...(newer.length ? newer : seen.slice(-1))];
+            // Routes across the date line: keep longitudes continuous, counting back from the plane
+            for (let i = merged.length - 2; i >= 0; i--) {
+                merged[i][1] += 360 * Math.round((merged[i + 1][1] - merged[i][1]) / 360);
+            }
+            return merged;
         }
 
         // Move airborne planes along their heading between feed updates
@@ -2390,7 +2465,7 @@
                 const lon = p.pos[1] + (km * Math.sin(rad)) / (111.32 * Math.cos(p.pos[0] * Math.PI / 180));
                 p.pos = [lat, lon];
                 p.marker.setLatLng(p.pos);
-                if (p.trail) p.trail.setLatLngs([...p.positions, p.pos]);
+                drawTrailHead(p);
             });
             if (followId && !mapFlying) {
                 const p = mapPlanes.get(followId);
