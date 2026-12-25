@@ -87,7 +87,7 @@ itq-plane-spotter/
 ## Features in Detail
 
 ### Design
-Map, board and one strip of conditions, nothing else. Strong colour is only used for status: green = arriving at DUS, amber = departing. City names for airport codes are in `CITIES` in `index.html`; unknown codes are shown as they are.
+Map, board and one strip of conditions, nothing else. Strong colour is only used for status: green = arriving at DUS, amber = departing. ITQ branding follows itq.eu: logo, royal blue `#04055A`, coral `#FF4F41` and the Titillium Web font, all set at the top of the stylesheet in `index.html`. City names for airport codes are in `CITIES` in `index.html`; unknown codes are shown as they are.
 
 ### Map Alignment
 The map starts centered on the VIEW_BOUNDS area, which is outlined with a dashed box.
