@@ -6,18 +6,11 @@ Real-time aviation intelligence dashboard for Düsseldorf Airport (EDDL/DUS). Tr
 
 ## Features
 
-- **Live Flight Tracking**: Real-time visualization of aircraft in the viewing area using FlightRadar24 data
-- **Upcoming Flights**: Preview of flights approaching within 2 hours
-- **Interactive Map**: Live map (Leaflet + OpenStreetMap) with every nearby plane drawn from the FlightRadar24 feed; DUS traffic and the plane you click trail a line of their whole flight so far, other planes one since they appeared on the map
-- **Weather Information**: Live METAR data for EDDL
-- **Active Runway**: Current runway configuration based on ATIS
-- **Flight Details**: Comprehensive information including:
-  - Aircraft type and registration
-  - Origin and destination with country flags
-  - Departure and arrival times
-  - Aircraft photos from Planespotters.net
-  - Approach status with intelligent time display
-- **Dynamic Refresh**: Automatically adjusts update frequency based on flight activity
+- **Live Map**: Large Leaflet + OpenStreetMap map with every airborne plane from the FlightRadar24 feed. DUS traffic and the plane you click trail a line of their whole flight so far, other planes one since they appeared on the map
+- **Flight Board**: One list like an airport board: planes in view first, then flights landing within 2 hours
+- **Flight Details**: One flight is open with airline, aircraft, photo, altitude and speed: the closest plane in view, or the one you click. Clicking also follows it on the map; click again to return to the airport
+- **Conditions**: Temperature, wind, visibility and active runway from the EDDL METAR/ATIS
+- **Dynamic Refresh**: Automatically adjusts update frequency based on flight activity, and warns when no new data arrives
 
 ## Architecture
 
@@ -88,28 +81,13 @@ itq-plane-spotter/
 **Data Sources:**
 - [FlightRadar24](https://www.flightradar24.com/) - Flight tracking and scheduled flights
 - [Planespotters.net](https://www.planespotters.net/) - Aircraft photos
-- [ATIS Guru](https://atis.guru/) - Runway information
-- [METAR-TAF.com](https://metar-taf.com/) - Weather data
+- [ATIS Guru](https://atis.guru/) - Runway information and METAR
 - [OpenStreetMap](https://www.openstreetmap.org/) via [Leaflet](https://leafletjs.com/) - Map
 
 ## Features in Detail
 
-### METAR Widget
-- Live weather updates for EDDL
-- No color change on hover (fixed)
-- Embedded from metar-taf.com
-
-### Flight Display
-- **Visible Planes**: Detailed cards for flights in viewing area
-- **Upcoming Flights**: Compact list of approaching flights (< 2 hours)
-- **Smart Deduplication**: Flights never appear in both sections
-
 ### Design
-One flat blue surface, modelled on the metar-taf.com display so the embedded weather widget fits in. White is data, faded white is its label. Strong colour is only used for status: green = arrival, amber = departure, the same on the map and in the lists. Sizes are in `rem` and grow with the screen width.
-
-### Time Display Logic
-- **Normal flights**: Estimated/actual time primary, scheduled struck through if different
-- **Approach status**: Scheduled time primary, estimated struck through (switched)
+Map, board and one strip of conditions, nothing else. Strong colour is only used for status: green = arriving at DUS, amber = departing. City names for airport codes are in `CITIES` in `index.html`; unknown codes are shown as they are.
 
 ### Map Alignment
 The map starts centered on the VIEW_BOUNDS area, which is outlined with a dashed box.
@@ -165,5 +143,4 @@ This project is for educational purposes only. FlightRadar24 data is accessed th
 
 - [FlightRadar24](https://www.flightradar24.com/)
 - [Planespotters.net](https://www.planespotters.net/)
-- [ATIS Guru](https://atis.guru/)
-- [METAR-TAF.com](https://metar-taf.com/)
+- [ATIS Guru](https://atis.guru/) - Runway information and METAR

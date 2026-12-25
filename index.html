@@ -7,12 +7,12 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✈️</text></svg>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <style>
-        /* One flat blue surface. White carries the data, --muted names it, and
-           strong colour is only ever a status: arrival green, departure amber. */
+        /* Big quiet map, one departure-board list, one strip of conditions.
+           Colour is only status: green = arriving at DUS, amber = departing. */
         * {
             margin: 0;
             padding: 0;
@@ -21,16 +21,15 @@
 
         :root {
             --surface: #0057a3;
-            --inset: #004a8c;
-            --ink-dark: #002a52;
+            --raised: #0a66b5;
+            --map: #00386b;
+            --ink-dark: #00264a;
             --white: #ffffff;
-            --muted: rgba(255, 255, 255, 0.68);
-            --hairline: rgba(255, 255, 255, 0.22);
+            --muted: rgba(255, 255, 255, 0.72);
+            --hairline: rgba(255, 255, 255, 0.18);
             --arrival: #3ccf64;
             --departure: #ffc21a;
-            --alert: #ff5c6c;
-            --radius: 0.6rem;
-            --gutter: 1.75rem;
+            --radius: 0.5rem;
         }
 
         /* Everything is sized in rem, so the board scales up on a wall screen */
@@ -43,172 +42,73 @@
             font-variant-numeric: tabular-nums;
             background: var(--surface);
             color: var(--white);
-            line-height: 1.25;
+            line-height: 1.3;
             height: 100vh;
             overflow: hidden;
             display: grid;
-            grid-template-columns: minmax(17rem, 1fr) minmax(0, 2.1fr) minmax(22rem, 1.4fr);
+            grid-template-columns: minmax(0, 1fr) minmax(24rem, 30%);
             grid-template-rows: auto minmax(0, 1fr);
-            gap: 1.25rem var(--gutter);
-            padding: 1.25rem var(--gutter);
         }
 
         .muted { color: var(--muted); }
 
-        /* ----- Header ----- */
+        /* ----- Conditions strip ----- */
         .app-header {
             grid-column: 1 / -1;
             display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            gap: var(--gutter);
+            align-items: center;
+            gap: 2.75rem;
+            padding: 0.9rem 1.5rem;
         }
 
         .app-title {
-            font-size: 2.3rem;
-            font-weight: 500;
-            letter-spacing: -0.02em;
-            line-height: 1.1;
-        }
-
-        .app-subtitle {
-            margin-top: 0.3rem;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0 1.1rem;
-        }
-
-        .clocks {
-            display: flex;
-            gap: 2.2rem;
-            text-align: right;
-        }
-
-        .clock-value {
-            font-size: 1.35rem;
-            font-weight: 500;
-        }
-
-        /* ----- Shared pieces ----- */
-        .section-title {
-            font-size: 1.35rem;
-            font-weight: 500;
-            letter-spacing: -0.01em;
-            margin-bottom: 0.9rem;
-            flex-shrink: 0;
-        }
-
-        .pill {
-            display: inline-block;
-            padding: 0.2rem 0.75rem;
-            border-radius: 999px;
-            font-size: 0.85rem;
+            font-size: 1.7rem;
             font-weight: 600;
-            color: var(--ink-dark);
+            letter-spacing: -0.02em;
+            margin-right: auto;
+        }
+
+        .conditions {
+            display: flex;
+            gap: 2.75rem;
+        }
+
+        .condition-value {
+            font-size: 1.35rem;
+            font-weight: 600;
+            line-height: 1.2;
             white-space: nowrap;
         }
 
-        .arrival { --status: var(--arrival); }
-        .departure { --status: var(--departure); }
-        .pill { background: var(--status, var(--white)); }
-
-        .dot {
-            width: 0.95rem;
-            height: 0.95rem;
-            border-radius: 50%;
-            background: var(--status, var(--white));
-            flex-shrink: 0;
+        .condition-value svg {
+            width: 1rem;
+            height: 1rem;
+            fill: currentColor;
+            vertical-align: -0.05rem;
+            margin-right: 0.25rem;
         }
 
-        /* Value on the left, its name on the right */
-        .reading {
-            display: flex;
-            justify-content: space-between;
-            align-items: baseline;
-            gap: 0.75rem;
-            min-width: 0;
-        }
-
-        .reading-value {
-            font-size: 1.1rem;
-            font-weight: 500;
+        .condition-label {
+            font-size: 0.85rem;
+            color: var(--muted);
             white-space: nowrap;
-        }
-
-        .reading-value s {
-            color: var(--muted);
-            font-weight: 400;
-            margin-right: 0.35rem;
-        }
-
-        .empty {
-            color: var(--muted);
-        }
-
-        .scroll {
-            overflow-y: auto;
-            min-height: 0;
-            scrollbar-width: thin;
-            scrollbar-color: var(--hairline) transparent;
-        }
-
-        /* ----- Weather and runway ----- */
-        .weather-panel {
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            gap: 1.5rem;
-            min-height: 0;
-        }
-
-        .runway {
-            display: flex;
-            align-items: flex-end;
-            gap: 1.5rem;
-        }
-
-        .runway svg {
-            width: 6.5rem;
-            flex-shrink: 0;
-            display: block;
-        }
-
-        .runway-readings {
-            display: grid;
-            gap: 0.7rem;
-        }
-
-        .runway-value {
-            font-size: 1.9rem;
-            font-weight: 500;
-            line-height: 1.1;
         }
 
         /* ----- Map ----- */
-        .map-panel {
-            display: flex;
-            flex-direction: column;
-            gap: 1.1rem;
-            min-width: 0;
-            min-height: 0;
-        }
-
         .map-container {
             position: relative;
-            flex: 1;
+            min-width: 0;
             min-height: 0;
-            border-radius: var(--radius);
-            overflow: hidden;
         }
 
         #flight-map {
             position: absolute;
             inset: 0;
-            background: var(--inset);
+            background: var(--map);
             font-family: inherit;
         }
 
-        /* Redraw OpenStreetMap in the surface blue: paper becomes --inset, ink becomes white */
+        /* Fade OpenStreetMap into the background so the planes stand out */
         #flight-map .leaflet-tile-pane {
             filter: url(#map-tint);
         }
@@ -237,15 +137,17 @@
             position: absolute;
             left: 100%;
             top: 50%;
-            transform: translate(8px, -50%);
-            padding: 0.15rem 0.55rem;
-            font-size: 0.75rem;
-            line-height: 1.3;
+            transform: translate(10px, -50%);
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--white);
+            text-shadow: 0 0 4px var(--map), 0 0 4px var(--map), 0 0 8px var(--map);
+            white-space: nowrap;
             pointer-events: none;
         }
 
         .plane-marker.following .plane-label {
-            transform: translate(15px, -50%);
+            transform: translate(17px, -50%);
         }
 
         .airport-marker {
@@ -261,7 +163,7 @@
 
         .leaflet-tooltip.plane-tooltip {
             font-family: inherit;
-            font-size: 0.85rem;
+            font-size: 0.9rem;
             line-height: 1.4;
             padding: 0.5rem 0.75rem;
             background: var(--ink-dark);
@@ -282,13 +184,12 @@
         }
 
         #flight-map .leaflet-bar a,
-        .map-home-btn,
-        .map-follow {
-            background: var(--ink-dark);
+        .map-home-btn {
+            background: var(--surface);
             color: var(--white);
             border: none;
             font-family: inherit;
-            font-weight: 500;
+            font-weight: 600;
         }
 
         #flight-map .leaflet-bar a:hover,
@@ -298,15 +199,15 @@
         }
 
         .map-home-btn {
-            height: 30px;
+            height: 2.2rem;
             padding: 0 0.9rem;
             border-radius: var(--radius);
-            font-size: 0.9rem;
+            font-size: 0.95rem;
             cursor: pointer;
         }
 
         #flight-map .leaflet-control-attribution {
-            background: var(--inset);
+            background: var(--map);
             color: var(--muted);
         }
 
@@ -314,130 +215,128 @@
             color: inherit;
         }
 
-        /* "Following ..." chip */
-        .map-follow {
-            display: none;
-            position: absolute;
-            bottom: 1.8rem;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 1000;
-            align-items: center;
-            gap: 0.7rem;
-            padding: 0.35rem 0.4rem 0.35rem 1rem;
-            border-radius: 999px;
-            font-size: 0.9rem;
-            white-space: nowrap;
-        }
-
-        .map-follow button {
-            border: none;
-            border-radius: 50%;
-            width: 1.7rem;
-            height: 1.7rem;
-            display: grid;
-            place-items: center;
-            background: var(--white);
-            color: var(--ink-dark);
-            cursor: pointer;
-        }
-
-        .map-follow button svg {
-            width: 0.7rem;
-        }
-
         button:focus-visible,
         a:focus-visible {
             outline: 2px solid var(--white);
-            outline-offset: 2px;
+            outline-offset: -2px;
         }
 
-        /* Readings below the map */
-        .map-stats {
-            display: grid;
-            grid-template-columns: repeat(4, auto);
-            justify-content: space-between;
-            gap: 1rem;
+        /* Only shown when the feed has stopped answering */
+        .stale {
+            position: absolute;
+            bottom: 1.5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            padding: 0.5rem 1rem;
+            border-radius: var(--radius);
+            background: var(--departure);
+            color: var(--ink-dark);
+            font-weight: 600;
+            white-space: nowrap;
         }
 
-        .map-stat {
+        /* ----- Flight board ----- */
+        .board {
             display: flex;
+            flex-direction: column;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        .board-head,
+        .board-row {
+            display: grid;
+            grid-template-columns: 6.5rem minmax(0, 1fr) auto;
             align-items: center;
-            gap: 0.9rem;
+            gap: 1rem;
+            padding: 0 1.5rem;
         }
 
-        .map-stat-value {
-            font-size: 1.6rem;
-            font-weight: 500;
-            line-height: 1.1;
-        }
-
-        .age-gauge {
-            width: 3rem;
-            fill: none;
-            stroke-width: 3;
-        }
-
-        #age-needle {
-            transform-origin: 24px 24px;
-            transition: transform 0.4s ease;
-        }
-
-        /* ----- Flights ----- */
-        .flights-panel {
-            display: flex;
-            flex-direction: column;
-            gap: 1.75rem;
-            min-height: 0;
-        }
-
-        .flights-section {
-            display: flex;
-            flex-direction: column;
-            min-height: 0;
-        }
-
-        .flights-section.visible {
-            flex: 0 1 auto;
-            max-height: 66%;
-        }
-
-        .flights-section.upcoming {
-            flex: 1 1 0;
-        }
-
-        .flights-container {
-            display: flex;
-            flex-direction: column;
-            gap: 1.75rem;
-        }
-
-        .flight-row {
-            display: grid;
-            gap: 0.9rem;
+        .board-head {
+            height: 2.6rem;
+            font-size: 0.9rem;
+            color: var(--muted);
+            border-bottom: 1px solid var(--hairline);
             flex-shrink: 0;
         }
 
-        .flight-header {
-            display: flex;
-            gap: 1rem;
+        .board-rows {
+            overflow-y: auto;
+            min-height: 0;
+            scrollbar-width: thin;
+            scrollbar-color: var(--hairline) transparent;
+        }
+
+        .board-item {
+            border-bottom: 1px solid var(--hairline);
+        }
+
+        .board-item.open {
+            background: var(--raised);
+        }
+
+        .board-row {
+            width: 100%;
+            height: 3.6rem;
+            background: none;
+            border: none;
+            color: inherit;
+            font: inherit;
+            font-size: 1.25rem;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .board-row:hover {
+            background: var(--raised);
+        }
+
+        .board-flight,
+        .board-time {
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .board-city {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .now {
+            padding: 0.2rem 0.7rem;
+            border-radius: var(--radius);
+            background: var(--arrival);
+            color: var(--ink-dark);
+            font-size: 1rem;
+        }
+
+        .now.departure {
+            background: var(--departure);
+        }
+
+        /* Details of the one open flight */
+        .board-details {
+            display: grid;
+            grid-template-columns: 10.5rem minmax(0, 1fr);
             align-items: center;
+            gap: 1.1rem;
+            padding: 0 1.5rem 1.2rem;
         }
 
         .flight-photo {
             position: relative;
-            width: 7.5rem;
             aspect-ratio: 3 / 2;
             border-radius: var(--radius);
             overflow: hidden;
-            background: var(--inset);
+            background: var(--surface);
             display: grid;
             place-items: center;
-            flex-shrink: 0;
         }
 
         .flight-photo svg {
-            width: 2.4rem;
+            width: 2.6rem;
             fill: var(--white);
             transform: rotate(90deg);
         }
@@ -450,306 +349,91 @@
             object-fit: cover;
         }
 
-        .flight-info {
-            flex: 1;
-            min-width: 0;
+        .board-details p + p {
+            margin-top: 0.3rem;
         }
 
-        .flight-title {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 0.75rem;
-        }
-
-        .flight-number {
-            font-size: 1.9rem;
-            font-weight: 500;
-            letter-spacing: -0.02em;
-            line-height: 1.15;
-            white-space: nowrap;
-        }
-
-        .flight-info > .muted,
-        .route-end > * {
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        .route {
-            display: grid;
-            grid-template-columns: fit-content(55%) minmax(2.5rem, 1fr) fit-content(45%);
-            align-items: center;
-            gap: 0.9rem;
-        }
-
-        .route-end:last-child {
-            text-align: right;
-        }
-
-        .route-city {
+        .board-airline {
             font-size: 1.1rem;
-            font-weight: 500;
+            font-weight: 600;
         }
 
-        .route-line {
-            display: block;
-            width: 100%;
-            height: 1.5rem;
-            stroke: var(--hairline);
-            fill: var(--status);
+        .board-empty {
+            padding: 1.5rem;
+            color: var(--muted);
         }
 
-        .readings {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 0.45rem 2rem;
-        }
-
-        .upcoming-row {
-            display: grid;
-            grid-template-columns: auto 6rem 1fr auto;
-            align-items: center;
-            gap: 0.9rem;
-            width: 100%;
-            padding: 0.5rem 0;
-            background: none;
-            border: none;
-            color: inherit;
-            font: inherit;
-            text-align: left;
-            cursor: pointer;
-        }
-
-        .upcoming-row:hover .upcoming-flight-number {
-            text-decoration: underline;
-            text-underline-offset: 0.2em;
-        }
-
-        .upcoming-row:focus-visible {
-            outline-offset: -2px;
-        }
-
-        .upcoming-flight-number,
-        .upcoming-eta {
-            font-size: 1.1rem;
-            font-weight: 500;
-            white-space: nowrap;
-        }
-
-        .upcoming-container {
-            padding-right: 0.4rem;
-        }
-
-        .flights-container {
-            padding-right: 0.4rem;
-        }
-
-        /* ----- METAR widget (metar-taf.com embed, not interactive) ----- */
-        .metar-container {
-            width: 100%;
-            flex: 0 0 auto;
-            height: 435px;
-            max-width: 320px;
-            position: relative;
-            background: transparent !important;
-            border-radius: 0;
-            overflow: visible;
-            border: none;
-            box-shadow: none;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            pointer-events: none !important;
-        }
-
-        .metar-container,
-        .metar-container *,
-        .metar-container a,
-        .metar-container iframe,
-        .metar-container div,
-        .metar-container span,
-        .metar-container p {
-            pointer-events: none !important;
-            cursor: default !important;
-        }
-
-        .metar-container a {
-            text-decoration: none !important;
-            cursor: default !important;
-            pointer-events: none !important;
-            color: var(--muted) !important;
-        }
-
-        .metar-container iframe {
-            width: 100% !important;
-            height: 100% !important;
-            max-width: 320px !important;
-            border: 0;
-            pointer-events: none !important;
-            cursor: default !important;
-        }
-
-        /* Prevent any hover effects on METAR widget and all children */
-        .metar-container:hover,
-        .metar-container:hover *,
-        .metar-container:hover iframe,
-        .metar-container:hover a,
-        .metar-container:hover div,
-        .metar-container:hover span,
-        .metar-container *:hover,
-        .metar-container iframe:hover,
-        .metar-container a:hover,
-        .metar-container div:hover,
-        .metar-container span:hover {
-            filter: none !important;
-            opacity: 1 !important;
-            transform: none !important;
-            background: transparent !important;
-            background-color: transparent !important;
-            color: inherit !important;
-            transition: none !important;
-            text-decoration: none !important;
-            cursor: default !important;
-            pointer-events: none !important;
-            box-shadow: none !important;
-            border: none !important;
-            outline: none !important;
-        }
-
-        /* ----- Smaller screens: one scrolling column ----- */
-        @media (max-width: 1100px) {
+        /* ----- Smaller screens: strip, map, board below each other ----- */
+        @media (max-width: 1000px) {
             body {
-                display: flex;
-                flex-direction: column;
+                display: block;
                 height: auto;
-                min-height: 100vh;
                 overflow: auto;
-                gap: 2rem;
-                --gutter: 1.25rem;
             }
 
-            .flights-panel { order: 1; }
-            .map-panel { order: 2; }
-            .weather-panel { order: 3; }
-
-            .flights-section.visible {
-                max-height: none;
+            .app-header {
+                flex-wrap: wrap;
+                gap: 0.7rem 1.75rem;
+                padding: 0.9rem 1.1rem;
             }
 
-            .flights-section.upcoming {
-                flex: none;
+            .conditions {
+                order: 1;
+                flex-basis: 100%;
+                justify-content: space-between;
+                gap: 0.75rem;
             }
 
-            .upcoming-container {
-                max-height: 24rem;
-            }
+            .map-container { height: 50vh; }
 
-            .map-container {
-                flex: none;
-                height: 60vh;
-                min-height: 20rem;
-            }
+            .board-head,
+            .board-row { padding: 0 1.1rem; }
 
-            .weather-panel {
-                align-items: center;
-            }
+            .board-details { padding: 0 1.1rem 1.1rem; }
         }
 
-        @media (max-width: 520px), (min-width: 1101px) and (max-width: 1300px) {
-            .readings { gap: 0.45rem 0.9rem; }
-            .reading { gap: 0.3rem; }
-            .reading .muted { font-size: 0.85rem; }
-            .reading-value { font-size: 0.95rem; }
-        }
-
-        @media (max-width: 520px) {
-            .app-title { font-size: 1.6rem; }
-            .clocks { gap: 1rem; }
-            .clock-value { font-size: 1.05rem; }
-            .flight-photo { width: 6rem; }
-            .flight-number { font-size: 1.5rem; }
-            .upcoming-row { grid-template-columns: auto 4.8rem 1fr auto; gap: 0.7rem; }
-            .map-stats { grid-template-columns: 1fr 1fr; }
+        @media (max-width: 480px) {
+            .condition-value { font-size: 1.1rem; }
+            .condition-label { font-size: 0.8rem; }
+            .board-row { font-size: 1.1rem; }
+            .board-head, .board-row { grid-template-columns: 5.4rem minmax(0, 1fr) auto; }
+            .board-details { grid-template-columns: 8rem minmax(0, 1fr); }
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .plane-marker svg,
-            #age-needle { transition: none; }
+            .plane-marker svg { transition: none; }
         }
     </style>
 </head>
 <body>
-    <!-- Map tint: maps white paper to #004a8c and dark ink towards white -->
+    <!-- Map tint: white paper becomes --map, black ink a soft light blue -->
     <svg width="0" height="0" style="position: absolute;" aria-hidden="true">
         <filter id="map-tint" color-interpolation-filters="sRGB">
             <feColorMatrix type="matrix" values="
-                -0.213 -0.715 -0.072 0 0.86
-                -0.151 -0.508 -0.051 0 0.94
-                -0.096 -0.322 -0.032 0 0.95
+                -0.081 -0.272 -0.027 0 0.37
+                -0.081 -0.272 -0.027 0 0.59
+                -0.081 -0.272 -0.027 0 0.79
                 0 0 0 1 0"/>
         </filter>
     </svg>
 
     <header class="app-header">
+        <h1 class="app-title">Düsseldorf Airport</h1>
+        <div class="conditions" id="conditions"></div>
         <div>
-            <h1 class="app-title">Düsseldorf Airport</h1>
-            <div class="app-subtitle">
-                <span><span class="muted">skITQ</span> Plane Spotter</span>
-                <span><span class="muted">METAR</span> EDDL</span>
-            </div>
-        </div>
-        <div class="clocks">
-            <div><div class="clock-value" id="clock-local">--:--:--</div><div class="muted">LT</div></div>
-            <div><div class="clock-value" id="clock-utc">--:--</div><div class="muted">UTC</div></div>
+            <div class="condition-value" id="clock-local">--:--</div>
+            <div class="condition-label">Local time</div>
         </div>
     </header>
 
-    <section class="weather-panel" aria-label="Weather and runway">
-        <div class="metar-container" style="position: relative;">
-            <a id="metartaf-VWtmRhzL" style="font-size:18px; font-weight:500; width:100%; height:100%; max-width:320px; display:block; pointer-events: none;">METAR Düsseldorf Airport</a>
-            <script async defer crossorigin="anonymous" src="https://metar-taf.com/embed-js/EDDL?qnh=hPa&rh=rh&target=VWtmRhzL"></script>
-            <!-- Transparent overlay to block all mouse events -->
-            <div style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10000; background: transparent; cursor: default;"></div>
-        </div>
-        <div id="runway-display"><div class="empty">Loading runway</div></div>
-    </section>
+    <main class="map-container">
+        <div id="flight-map"></div>
+        <div class="stale" id="stale" role="status" hidden></div>
+    </main>
 
-    <section class="map-panel" aria-label="Live map">
-        <div class="map-container">
-            <div id="flight-map"></div>
-            <div class="map-follow" id="map-follow">
-                <span><span class="muted">Following</span> <span id="map-follow-name"></span></span>
-                <button type="button" id="map-follow-stop" title="Stop following" aria-label="Stop following"><svg viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1l8 8M9 1L1 9"/></svg></button>
-            </div>
-        </div>
-        <div class="map-stats">
-            <div class="map-stat"><div><div class="map-stat-value" id="visible-count">0</div><div class="muted">In view</div></div></div>
-            <div class="map-stat"><div><div class="map-stat-value" id="upcoming-count">0</div><div class="muted">Upcoming</div></div></div>
-            <div class="map-stat"><div><div class="map-stat-value" id="next-arrival">--</div><div class="muted">Next arrival</div></div></div>
-            <div class="map-stat">
-                <!-- Data age: green up to 1 min, amber up to 2, red beyond -->
-                <svg class="age-gauge" viewBox="0 0 48 48" aria-hidden="true">
-                    <path d="M9.15 38.85A21 21 0 0 1 8.64 9.68" stroke="var(--arrival)"/>
-                    <path d="M9.68 8.64A21 21 0 0 1 38.32 8.64" stroke="var(--departure)"/>
-                    <path d="M39.36 9.68A21 21 0 0 1 38.85 38.85" stroke="var(--alert)"/>
-                    <path id="age-needle" d="M24 6l4.5 8.5h-9z" fill="var(--white)"/>
-                </svg>
-                <div><div class="map-stat-value" id="data-age">--</div><div class="muted">Data age</div></div>
-            </div>
-        </div>
-    </section>
-
-    <section class="flights-panel" aria-label="Flights">
-        <div class="flights-section visible">
-            <h2 class="section-title">In view</h2>
-            <div class="flights-container scroll" id="flights-container"></div>
-        </div>
-        <div class="flights-section upcoming">
-            <h2 class="section-title">Upcoming</h2>
-            <div class="upcoming-container scroll" id="upcoming-container"></div>
-        </div>
+    <section class="board" aria-label="Flights">
+        <div class="board-head"><span>Flight</span><span id="board-direction">From</span><span>Lands in</span></div>
+        <div class="board-rows" id="board-rows"><div class="board-empty">Scanning for flights</div></div>
     </section>
 
     <script>
@@ -796,14 +480,6 @@
         };
 
         // ===== UTILITY FUNCTIONS =====
-        // Format timestamp to HH:MM
-        function formatTime(timestamp) {
-            if (!timestamp) return '';
-            return new Date(timestamp * 1000).toLocaleTimeString('en-US', {
-                hour: '2-digit', minute: '2-digit', hour12: false
-            });
-        }
-
         // Fetch with CORS proxy
         async function fetchWithProxy(url, options = {}) {
             const proxyUrl = CORS_PROXY + encodeURIComponent(url);
@@ -847,69 +523,6 @@
             return false;
         }
 
-        // Get country flag emoji
-        function getCountryFlag(countryName) {
-            const countryFlags = {
-                // Western Europe
-                'Germany': '🇩🇪', 'France': '🇫🇷', 'Spain': '🇪🇸', 'Italy': '🇮🇹',
-                'United Kingdom': '🇬🇧', 'Netherlands': '🇳🇱', 'Belgium': '🇧🇪',
-                'Switzerland': '🇨🇭', 'Austria': '🇦🇹', 'Portugal': '🇵🇹',
-                'Luxembourg': '🇱🇺', 'Ireland': '🇮🇪',
-                // Southern Europe
-                'Greece': '🇬🇷', 'Malta': '🇲🇹', 'Cyprus': '🇨🇾',
-                'Albania': '🇦🇱', 'Bosnia and Herzegovina': '🇧🇦',
-                'North Macedonia': '🇲🇰', 'Montenegro': '🇲🇪',
-                // Eastern Europe
-                'Poland': '🇵🇱', 'Czech Republic': '🇨🇿', 'Hungary': '🇭🇺',
-                'Romania': '🇷🇴', 'Bulgaria': '🇧🇬', 'Croatia': '🇭🇷',
-                'Serbia': '🇷🇸', 'Kosovo': '🇽🇰', 'Slovenia': '🇸🇮',
-                'Slovakia': '🇸🇰', 'Moldova': '🇲🇩', 'Belarus': '🇧🇾',
-                'Ukraine': '🇺🇦', 'Russia': '🇷🇺',
-                // Northern Europe
-                'Sweden': '🇸🇪', 'Norway': '🇳🇴', 'Denmark': '🇩🇰',
-                'Finland': '🇫🇮', 'Iceland': '🇮🇸',
-                'Lithuania': '🇱🇹', 'Latvia': '🇱🇻', 'Estonia': '🇪🇪',
-                // Turkey & Caucasus
-                'Turkey': '🇹🇷', 'Türkiye': '🇹🇷',
-                'Georgia': '🇬🇪', 'Armenia': '🇦🇲', 'Azerbaijan': '🇦🇿',
-                // Middle East
-                'United Arab Emirates': '🇦🇪', 'Qatar': '🇶🇦', 'Saudi Arabia': '🇸🇦',
-                'Israel': '🇮🇱', 'Lebanon': '🇱🇧', 'Jordan': '🇯🇴',
-                'Kuwait': '🇰🇼', 'Bahrain': '🇧🇭', 'Oman': '🇴🇲',
-                'Iraq': '🇮🇶', 'Yemen': '🇾🇪', 'Iran': '🇮🇷',
-                // North Africa
-                'Egypt': '🇪🇬', 'Morocco': '🇲🇦', 'Tunisia': '🇹🇳',
-                'Algeria': '🇩🇿', 'Libya': '🇱🇾',
-                // Sub-Saharan Africa
-                'South Africa': '🇿🇦', 'Kenya': '🇰🇪', 'Ethiopia': '🇪🇹',
-                'Nigeria': '🇳🇬', 'Ghana': '🇬🇭', 'Senegal': '🇸🇳',
-                'Cape Verde': '🇨🇻', 'Cabo Verde': '🇨🇻',
-                'Cameroon': '🇨🇲', 'Uganda': '🇺🇬', 'Tanzania': '🇹🇿',
-                'Rwanda': '🇷🇼', 'Zambia': '🇿🇲', 'Zimbabwe': '🇿🇼',
-                'Namibia': '🇳🇦', 'Angola': '🇦🇴',
-                // North America
-                'United States': '🇺🇸', 'Canada': '🇨🇦', 'Mexico': '🇲🇽',
-                // Central America & Caribbean
-                'Cuba': '🇨🇺', 'Dominican Republic': '🇩🇴', 'Jamaica': '🇯🇲',
-                'Costa Rica': '🇨🇷', 'Panama': '🇵🇦',
-                // South America
-                'Brazil': '🇧🇷', 'Argentina': '🇦🇷', 'Chile': '🇨🇱',
-                'Colombia': '🇨🇴', 'Peru': '🇵🇪', 'Venezuela': '🇻🇪',
-                'Ecuador': '🇪🇨', 'Uruguay': '🇺🇾', 'Bolivia': '🇧🇴',
-                // Asia
-                'China': '🇨🇳', 'Japan': '🇯🇵', 'South Korea': '🇰🇷',
-                'India': '🇮🇳', 'Pakistan': '🇵🇰', 'Bangladesh': '🇧🇩',
-                'Sri Lanka': '🇱🇰', 'Afghanistan': '🇦🇫',
-                'Singapore': '🇸🇬', 'Thailand': '🇹🇭', 'Malaysia': '🇲🇾',
-                'Indonesia': '🇮🇩', 'Vietnam': '🇻🇳', 'Philippines': '🇵🇭',
-                'Taiwan': '🇹🇼', 'Hong Kong': '🇭🇰', 'Macao': '🇲🇴',
-                'Kazakhstan': '🇰🇿', 'Uzbekistan': '🇺🇿',
-                // Oceania
-                'Australia': '🇦🇺', 'New Zealand': '🇳🇿'
-            };
-            return countryFlags[countryName] || '🌍';
-        }
-
         // ===== STATE MANAGEMENT =====
         let fr24FlightData = [];
         let upcomingFlightData = [];
@@ -920,7 +533,7 @@
         let dusUpcomingFlights = [];
         let upcomingLoaded = false;
         let nearbyFlights = []; // every flight in SEARCH_BOUNDS, for the map
-        let enrichedFlightCache = new Map(); // Cache for flight details to avoid re-fetching
+        let weather = null; // from the METAR on the ATIS page
 
         // Check if plane is in viewing area
         function isInViewingArea(lat, lon) {
@@ -1151,268 +764,145 @@
         const PLANE_SVG_PATH = 'M12 1.5c.8 0 1.4.7 1.4 1.5v6.2l8.1 4.9v2.1l-8.1-2.5v5.2l2.6 2v1.6L12 21.3l-4 1.2v-1.6l2.6-2v-5.2l-8.1 2.5v-2.1l8.1-4.9V3c0-.8.6-1.5 1.4-1.5z';
         const PLANE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PLANE_SVG_PATH}"/></svg>`;
 
-        // Photo over the plane icon; a broken image removes itself and leaves the icon
-        function photoHtml(url, registration) {
-            return `${PLANE_ICON}<img src="${url}" alt="${registration}" onerror="this.remove()">`;
+        // City names for the board (the feed only has airport codes; unknown codes are shown as they are)
+        const CITIES = Object.fromEntries(`AAL Aalborg|ACE Lanzarote|ADB Izmir|AGA Agadir|AGP Málaga|ALC Alicante|AMS Amsterdam|ARN Stockholm|ATH Athens|ATL Atlanta|AUH Abu Dhabi|AYT Antalya|BCN Barcelona|BEG Belgrade|BER Berlin|BEY Beirut|BGY Bergamo|BHX Birmingham|BIO Bilbao|BJV Bodrum|BLL Billund|BLQ Bologna|BOJ Burgas|BRE Bremen|BRI Bari|BRS Bristol|BRU Brussels|BSL Basel|BUD Budapest|CAG Cagliari|CAI Cairo|CDG Paris|CFU Corfu|CHQ Chania|CPH Copenhagen|CTA Catania|DBV Dubrovnik|DJE Djerba|DLM Dalaman|DOH Doha|DRS Dresden|DUB Dublin|DXB Dubai|EBL Erbil|EDI Edinburgh|ESB Ankara|EWR New York|FAO Faro|FCO Rome|FLR Florence|FNC Funchal|FRA Frankfurt|FUE Fuerteventura|GDN Gdansk|GOT Gothenburg|GRZ Graz|GVA Geneva|GWT Sylt|GZT Gaziantep|HAJ Hanover|HAM Hamburg|HEL Helsinki|HER Heraklion|HRG Hurghada|IBZ Ibiza|INN Innsbruck|IST Istanbul|JFK New York|JMK Mykonos|JTR Santorini|KEF Reykjavik|KGS Kos|KRK Krakow|KTW Katowice|LCA Larnaca|LCY London|LEJ Leipzig|LGW London|LHR London|LIN Milan|LIS Lisbon|LJU Ljubljana|LPA Gran Canaria|LUX Luxembourg|LYS Lyon|MAD Madrid|MAH Menorca|MAN Manchester|MIA Miami|MLA Malta|MRS Marseille|MUC Munich|MXP Milan|NAP Naples|NCE Nice|NCL Newcastle|NUE Nuremberg|OLB Olbia|OPO Porto|ORD Chicago|ORY Paris|OSL Oslo|OTP Bucharest|PDL Ponta Delgada|PMI Palma|PMO Palermo|POZ Poznan|PRG Prague|PRN Pristina|PSA Pisa|RAK Marrakesh|RHO Rhodes|RIX Riga|RMF Marsa Alam|SAW Istanbul|SCQ Santiago|SJJ Sarajevo|SKG Thessaloniki|SKP Skopje|SOF Sofia|SPC La Palma|SPU Split|STN London|STR Stuttgart|SVQ Seville|SZG Salzburg|TFS Tenerife|TIA Tirana|TLL Tallinn|TLS Toulouse|TLV Tel Aviv|TUN Tunis|TXL Berlin|VAR Varna|VCE Venice|VIE Vienna|VLC Valencia|VNO Vilnius|VRN Verona|WAW Warsaw|WRO Wroclaw|XRY Jerez|ZAG Zagreb|ZAD Zadar|ZRH Zurich|ZTH Zakynthos`
+            .split('|').map(entry => [entry.slice(0, 3), entry.slice(4)]));
+        const cityName = iata => CITIES[iata] || iata || 'Unknown';
+
+        const flightInfo = new Map(); // id -> { details, photoUrl } for flights opened on the board
+        let boardHtml = '';
+
+        // DUS flights inside the viewing area right now, closest to the airport first
+        function getFlightsInView() {
+            const distance = f => calculateDistance(f.latitude, f.longitude, DUS_POSITION.lat, DUS_POSITION.lon);
+            return fr24FlightData
+                .filter(f => (isDUSArrival(f) || isDUSDeparture(f)) && !f.on_ground && f.altitude > 0)
+                .sort((a, b) => distance(a) - distance(b));
         }
 
-        // Update flight details cache and display
-        // Display flights from FR24 data
-        async function displayFlights() {
-            const container = document.getElementById('flights-container');
+        // Upcoming flights that aren't already in the viewing area
+        function getUpcomingNotVisible() {
+            return dusUpcomingFlights.filter(u => !fr24FlightData.some(v => v.id === u.id));
+        }
 
-            // Filter to only DUS flights that are in the viewing area and exclude landed planes
-            const dusOnlyFlights = (fr24FlightData || []).filter(flight => {
-                const isArrival = isDUSArrival(flight);
-                const isDeparture = isDUSDeparture(flight);
+        // One list: planes in view first, then what's coming. One flight is open with
+        // its photo: the followed one, otherwise the closest plane in view.
+        function displayBoard() {
+            const inView = getFlightsInView();
+            const flights = [...inView, ...getUpcomingNotVisible()];
+            const followed = followId && mapPlanes.get(followId)?.data;
+            if (followed && !flights.some(f => f.id === followId)) flights.unshift(followed);
+            const openId = followId || inView[0]?.id;
 
-                // Must be a DUS flight
-                if (!isArrival && !isDeparture) {
-                    return false;
-                }
+            const departing = flights.filter(isDUSDeparture).length;
+            const mixed = departing > 0 && departing < flights.length;
+            document.getElementById('board-direction').textContent = mixed ? 'From / to' : departing ? 'To' : 'From';
+            document.getElementById('board-direction').nextElementSibling.textContent = departing ? 'Status' : 'Lands in';
 
-                // If it's an arrival to DUS and on the ground, it has landed - don't show it
-                if (isArrival && flight.on_ground) {
-                    return false;
-                }
-
-                // Filter out planes with N/A altitude (grounded or no altitude data)
-                if (!flight.altitude || flight.altitude === 0) {
-                    return false;
-                }
-
-                // MUST be in the viewing area to show in visible planes
-                if (!isInViewingArea(flight.latitude, flight.longitude)) {
-                    return false;
-                }
-
-                return true;
-            });
-
-            if (upcomingFlightData?.length > 0) {
-                upcomingFlightData.forEach(upcomingFlight => {
-                    if (isInViewingArea(upcomingFlight.latitude, upcomingFlight.longitude)) {
-                        const alreadyVisible = dusOnlyFlights.some(visibleFlight =>
-                            visibleFlight.id === upcomingFlight.id ||
-                            (visibleFlight.flight_number === upcomingFlight.flight_number &&
-                             visibleFlight.origin_iata === upcomingFlight.origin_iata &&
-                             visibleFlight.destination_iata === upcomingFlight.destination_iata)
-                        );
-
-                        // Don't add if already visible, or if it's an arrival that has landed
-                        const isLandedArrival = isDUSArrival(upcomingFlight) && upcomingFlight.on_ground;
-
-                        if (!alreadyVisible && !isLandedArrival && (isDUSArrival(upcomingFlight) || isDUSDeparture(upcomingFlight))) {
-                            dusOnlyFlights.push(upcomingFlight);
-                        }
-                    }
-                });
-            }
-
-            // Check if we have any flights after filtering
-            if (dusOnlyFlights.length === 0) {
-                container.innerHTML = '<div class="empty">No planes in view</div>';
-
-                // Update map stats even when no flights
-                document.getElementById('visible-count').textContent = '0';
-                const upcomingList = getUpcomingNotVisible();
-                document.getElementById('upcoming-count').textContent = upcomingList.length;
-                if (upcomingList.length > 0 && upcomingList[0].eta !== undefined) {
-                    document.getElementById('next-arrival').textContent = `${upcomingList[0].eta} min`;
-                } else {
-                    document.getElementById('next-arrival').textContent = '--';
-                }
-
-                return;
-            }
-
-            // Get current flight IDs for cache cleanup
-            const currentFlightIds = new Set(dusOnlyFlights.map(f => f.id));
-
-            // Clean up cache - remove flights no longer visible
-            for (const [flightId, cachedData] of enrichedFlightCache.entries()) {
-                if (!currentFlightIds.has(flightId)) {
-                    enrichedFlightCache.delete(flightId);
-                }
-            }
-
-            // Fetch details only for new flights, reuse cached data for existing ones
-            const enrichedFlights = await Promise.all(
-                dusOnlyFlights.map(async (flight) => {
-                    // Check cache first
-                    if (enrichedFlightCache.has(flight.id)) {
-                        const cached = enrichedFlightCache.get(flight.id);
-                        // Update position and speed from live data, keep enriched details
-                        return {
-                            ...cached,
-                            latitude: flight.latitude,
-                            longitude: flight.longitude,
-                            heading: flight.heading,
-                            altitude: flight.altitude,
-                            ground_speed: flight.ground_speed,
-                            on_ground: flight.on_ground,
-                            vertical_speed: flight.vertical_speed
-                        };
-                    }
-
-                    // Not in cache, fetch details
-                    const details = await fetchFlightDetails(flight.id);
-
-                    const enrichedFlight = {
-                        ...flight,
-                        details: details,
-                        // Extract useful info from details
-                        airline_name: details?.airline?.name || flight.airline_icao || '',
-                        origin_name: details?.airport?.origin?.name || flight.origin_iata || '',
-                        origin_city: details?.airport?.origin?.position?.region?.city || '',
-                        origin_country: details?.airport?.origin?.position?.country?.name || '',
-                        destination_name: details?.airport?.destination?.name || flight.destination_iata || '',
-                        destination_city: details?.airport?.destination?.position?.region?.city || '',
-                        destination_country: details?.airport?.destination?.position?.country?.name || '',
-                        scheduled_time: details?.time?.scheduled?.departure || details?.time?.scheduled?.arrival || 0,
-                        estimated_time: details?.time?.estimated?.departure || details?.time?.estimated?.arrival || 0,
-                        status_text: details?.status?.text || ''
-                    };
-
-                    // Store in cache
-                    enrichedFlightCache.set(flight.id, enrichedFlight);
-
-                    return enrichedFlight;
-                })
-            );
-
-            // Sort by scheduled time
-            enrichedFlights.sort((a, b) => a.scheduled_time - b.scheduled_time);
-
-            // Determine if arriving or departing based on destination
-            const flightsHtml = enrichedFlights.map(flight => {
-                const isArriving = flight.destination_iata === 'DUS' || flight.destination_name?.includes('Düsseldorf');
-
-                // Get comprehensive flight details
-                const details = flight.details;
-                const aircraftModelText = details?.aircraft?.model?.text || '';
-                const aircraftType = details?.aircraft?.model?.code || flight.aircraft_code || '';
-                const registration = flight.registration || '';
-
-                // Try to extract manufacturer from model text (e.g., "Airbus A320" -> "Airbus")
-                let manufacturer = '';
-                if (aircraftModelText) {
-                    const parts = aircraftModelText.split(' ');
-                    if (parts.length > 1) {
-                        manufacturer = parts[0];
-                    }
-                }
-
-                // Origin info
-                const originCode = flight.origin_iata || '';
-                const originCity = flight.origin_city || flight.origin_name || '';
-                const originCountry = flight.origin_country || '';
-                const originFlag = getCountryFlag(originCountry);
-
-                // Destination info
-                const destCode = flight.destination_iata || '';
-                const destCity = flight.destination_city || flight.destination_name || '';
-                const destCountry = flight.destination_country || '';
-                const destFlag = getCountryFlag(destCountry);
-
-                // Get time values
-                const scheduledDep = details?.time?.scheduled?.departure || 0;
-                const actualDep = details?.time?.real?.departure || 0;
-                const scheduledArr = details?.time?.scheduled?.arrival || 0;
-                const estimatedArr = details?.time?.estimated?.arrival || 0;
-
-                const rowId = `flight-${flight.flight_number?.replace(/\s/g, '-') || flight.id}`;
-                const photoId = `${rowId}-photo`;
-
-                // Format live data
-                const altitude = flight.altitude ? `${Math.round(flight.altitude).toLocaleString()} ft` : 'N/A';
-                const speed = flight.ground_speed ? `${Math.round(flight.ground_speed)} kts` : 'N/A';
-
-                const status = isArriving ? 'arrival' : 'departure';
-                const aircraft = [`${manufacturer ? `${manufacturer} ` : ''}${aircraftType}`, registration].filter(Boolean).join(' · ');
-
-                const reading = (value, label) => `
-                    <div class="reading"><span class="reading-value">${value}</span><span class="muted">${label}</span></div>`;
-                // Actual/estimated time, with the scheduled one struck through if it differs
-                const timeReading = (scheduled, current, label) => {
-                    if (!scheduled && !current) return '';
-                    const changed = scheduled && current && scheduled !== current;
-                    return reading(`${changed ? `<s>${formatTime(scheduled)}</s>` : ''}${formatTime(current || scheduled)}`, label);
-                };
-                const routeEnd = (city, country, flag) => `
-                    <div class="route-end">
-                        <div class="route-city">${city}</div>
-                        ${country ? `<div class="muted">${flag} ${country}</div>` : ''}
-                    </div>`;
-
+            const html = flights.map(f => {
+                const departure = isDUSDeparture(f);
+                const city = isDUSArrival(f) ? cityName(f.origin_iata)
+                    : departure ? `${mixed ? 'to ' : ''}${cityName(f.destination_iata)}`
+                    : `${cityName(f.origin_iata)} – ${cityName(f.destination_iata)}`;
+                const time = inView.includes(f) ? `<span class="now${departure ? ' departure' : ''}">In view</span>`
+                    : f.eta !== undefined ? `${f.eta} min` : f.status || '';
+                const open = f.id === openId;
                 return `
-                    <article class="flight-row ${status}" id="${rowId}">
-                        <div class="flight-header">
-                            <div class="flight-photo" id="${photoId}">${PLANE_ICON}</div>
-                            <div class="flight-info">
-                                <div class="flight-title">
-                                    <div class="flight-number">${flight.flight_number || flight.callsign || 'Unknown'}</div>
-                                    <span class="pill">${isArriving ? 'Arrival' : 'Departure'}</span>
-                                </div>
-                                ${flight.airline_name ? `<div class="muted">${flight.airline_name}</div>` : ''}
-                                ${aircraft ? `<div class="muted">${aircraft}</div>` : ''}
-                            </div>
-                        </div>
-                        <div class="route">
-                            ${routeEnd(originCity || originCode, originCountry, originFlag)}
-                            <svg class="route-line" viewBox="0 0 72 24" aria-hidden="true"><path d="M0 12h22M50 12h22"/><path stroke="none" transform="translate(48 0) rotate(90)" d="${PLANE_SVG_PATH}"/></svg>
-                            ${routeEnd(destCity || destCode, destCountry, destFlag)}
-                        </div>
-                        <div class="readings">
-                            ${timeReading(scheduledDep, actualDep, 'Departed')}
-                            ${timeReading(scheduledArr, estimatedArr, 'Arrival')}
-                            ${reading(altitude, 'Altitude')}
-                            ${reading(speed, 'Speed')}
-                        </div>
-                    </article>
-                `;
-            }).join('');
+                    <div class="board-item${open ? ' open' : ''}">
+                        <button type="button" class="board-row" data-id="${f.id}" aria-expanded="${open}">
+                            <span class="board-flight">${f.flight_number || f.callsign || 'Unknown'}</span>
+                            <span class="board-city">${city}</span>
+                            <span class="board-time">${time}</span>
+                        </button>
+                        ${open ? flightDetailsHtml(f) : ''}
+                    </div>`;
+            }).join('') || `<div class="board-empty">${upcomingLoaded ? 'No flights inbound right now' : 'Scanning for flights'}</div>`;
 
-            container.innerHTML = flightsHtml;
-
-            // Update map stats
-            document.getElementById('visible-count').textContent = enrichedFlights.length;
-            const upcomingList = getUpcomingNotVisible();
-            document.getElementById('upcoming-count').textContent = upcomingList.length;
-            if (upcomingList.length > 0 && upcomingList[0].eta !== undefined) {
-                document.getElementById('next-arrival').textContent = `${upcomingList[0].eta} min`;
-            } else {
-                document.getElementById('next-arrival').textContent = '--';
+            if (html !== boardHtml) {
+                const container = document.getElementById('board-rows');
+                const focusedId = container.contains(document.activeElement) && document.activeElement.dataset.id;
+                container.innerHTML = boardHtml = html;
+                if (focusedId) container.querySelector(`[data-id="${focusedId}"]`)?.focus({ preventScroll: true });
             }
+            if (openId) loadFlightInfo(openId);
+        }
 
-            // Load photos asynchronously only for flights without cached photos
-            enrichedFlights.forEach(async (flight) => {
-                if (flight.registration) {
-                    const rowId = `flight-${flight.flight_number?.replace(/\s/g, '-') || flight.id}`;
-                    const photoElement = document.getElementById(`${rowId}-photo`);
+        function flightDetailsHtml(flight) {
+            const f = mapPlanes.get(flight.id)?.data || flight; // the map has the freshest position
+            const { details, photoUrl } = flightInfo.get(f.id) || {};
+            const aircraft = details?.aircraft?.model?.text || f.aircraft_code || '';
+            const live = f.on_ground ? 'On the ground'
+                : `${Math.round(f.altitude || 0).toLocaleString('en-US')} ft · ${Math.round(f.ground_speed || 0)} kts`;
+            // A broken photo removes itself and leaves the icon
+            return `
+                <div class="board-details">
+                    <div class="flight-photo">${PLANE_ICON}${photoUrl ? `<img src="${photoUrl}" alt="${f.registration || 'Aircraft'}" onerror="this.remove()">` : ''}</div>
+                    <div>
+                        ${details?.airline?.name ? `<p class="board-airline">${details.airline.name}</p>` : ''}
+                        ${aircraft ? `<p>${aircraft}</p>` : ''}
+                        <p class="muted">${live}</p>
+                    </div>
+                </div>`;
+        }
 
-                    // Check if we already have the photo URL cached
-                    if (flight.photoUrl) {
-                        // Use cached photo
-                        if (photoElement) {
-                            photoElement.innerHTML = photoHtml(flight.photoUrl, flight.registration);
-                        }
-                    } else {
-                        // Fetch new photo
-                        const photoUrl = await fetchAircraftPhoto(flight.registration);
-                        if (photoUrl && photoElement) {
-                            photoElement.innerHTML = photoHtml(photoUrl, flight.registration);
+        // Load airline, aircraft and photo once for a flight opened on the board
+        async function loadFlightInfo(id) {
+            if (flightInfo.has(id)) return;
+            const info = {};
+            flightInfo.set(id, info);
+            info.details = await fetchFlightDetails(id);
+            displayBoard();
+            const registration = info.details?.aircraft?.registration || mapPlanes.get(id)?.data.registration;
+            info.photoUrl = await fetchAircraftPhoto(registration);
+            displayBoard();
+            if (flightInfo.size > 100) flightInfo.delete(flightInfo.keys().next().value);
+        }
 
-                            // Update cache with photo URL
-                            if (enrichedFlightCache.has(flight.id)) {
-                                const cached = enrichedFlightCache.get(flight.id);
-                                cached.photoUrl = photoUrl;
-                                enrichedFlightCache.set(flight.id, cached);
-                            }
-                        }
-                    }
-                }
-            });
+        document.getElementById('board-rows').addEventListener('click', e => {
+            const id = e.target.closest('.board-row')?.dataset.id;
+            if (!id) return;
+            if (id === followId) resetMap(); // second click: back to the airport
+            else followFlight(id);
+        });
+
+        // The few METAR values worth a glance: temperature, wind, visibility
+        function parseMetar(html) {
+            const text = html.match(/<div class="atis">\s*METAR ([^<]+)/)?.[1].split(/\b(?:TEMPO|BECMG|NOSIG)\b/)[0];
+            if (!text) return null;
+            const temperature = text.match(/\s(M?\d{2})\/(?:M?\d{2})?(?:\s|$)/);
+            const wind = text.match(/\b(\d{3}|VRB)(\d{2,3})(?:G\d{2,3})?KT\b/);
+            const visibility = text.match(/KT(?:\s+\d{3}V\d{3})?\s+(\d{4})\b/);
+            const metres = /\bCAVOK\b/.test(text) ? 9999 : visibility ? Number(visibility[1]) : null;
+            return {
+                temperature: temperature ? Number(temperature[1].replace('M', '-')) : null,
+                windFrom: wind && wind[1] !== 'VRB' ? Number(wind[1]) : null,
+                windSpeed: wind ? Number(wind[2]) : null,
+                visibility: metres === null ? null : metres >= 9999 ? '10+ km' : metres >= 1000 ? `${(metres / 1000).toFixed(1).replace('.0', '')} km` : `${metres} m`
+            };
+        }
+
+        function displayConditions() {
+            const runway = activeRunways.arrivals[0] || activeRunways.departures[0];
+            const arrow = weather?.windFrom != null // points where the wind blows to
+                ? `<svg viewBox="0 0 24 24" aria-hidden="true" style="transform: rotate(${weather.windFrom + 180}deg)"><path d="M12 1l8 9h-5v13H9V10H4z"/></svg>` : '';
+            document.getElementById('conditions').innerHTML = [
+                [weather?.temperature != null && `${weather.temperature} °C`, 'Temperature'],
+                [weather?.windSpeed != null && `${arrow}${weather.windSpeed} kt`, 'Wind'],
+                [weather?.visibility, 'Visibility'],
+                [runway, 'Runway']
+            ].map(([value, label]) => `<div><div class="condition-value">${value || '–'}</div><div class="condition-label">${label}</div></div>`).join('');
+        }
+
+        // Header clock, and a warning once the feed has been silent for 2 minutes
+        const pageStart = Date.now();
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock-local').textContent =
+                now.toLocaleTimeString('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+            const silent = Math.floor((now - (lastDataUpdateTime || pageStart)) / 60000);
+            const stale = document.getElementById('stale');
+            stale.hidden = silent < 2;
+            stale.textContent = `No new flight data for ${silent} min`;
         }
 
         // Fetch ATIS data to determine runway configuration
@@ -1460,6 +950,7 @@
                 }
 
                 activeRunways = runwayInfo;
+                weather = parseMetar(html) || weather;
                 lastATISFetch = Date.now();
                 return runwayInfo;
             } catch (error) {
@@ -1573,7 +1064,7 @@
 
             // Outline of the area that counts as "visible"
             L.rectangle([[VIEW_BOUNDS.south, VIEW_BOUNDS.west], [VIEW_BOUNDS.north, VIEW_BOUNDS.east]], {
-                color: '#ffffff', weight: 1, opacity: 0.6, dashArray: '6 6', fill: false, interactive: false
+                color: '#ffffff', weight: 1, opacity: 0.35, dashArray: '6 6', fill: false, interactive: false
             }).addTo(flightMap);
             // DUS airport marker
             L.marker([DUS_POSITION.lat, DUS_POSITION.lon], {
@@ -1602,7 +1093,6 @@
             // Dragging the map by hand stops following
             flightMap.on('dragstart', () => stopFollowing());
             flightMap.on('moveend', () => { if (!followId) pollMapFlights(); });
-            document.getElementById('map-follow-stop').addEventListener('click', e => { e.stopPropagation(); stopFollowing(); });
 
             window.addEventListener('resize', () => flightMap.invalidateSize());
             setTimeout(() => flightMap.invalidateSize(), 0);
@@ -1621,8 +1111,8 @@
         function planeIcon(f, role, following, inView) {
             const size = inView ? 32 : role === 'other' ? 18 : 24;
             const color = PLANE_COLORS[role];
-            const label = role !== 'other' || following
-                ? `<span class="plane-label pill ${role}">${f.flight_number || f.callsign || ''}</span>` : '';
+            const label = inView || following
+                ? `<span class="plane-label">${f.flight_number || f.callsign || ''}</span>` : '';
             return L.divIcon({
                 className: `plane-marker${following ? ' following' : ''}`,
                 iconSize: [size, size],
@@ -1651,7 +1141,8 @@
                 if (!response.ok) return;
                 const flights = parseFeedFlights(await response.json());
                 const followed = followId && flights.find(f => f.id === followId);
-                updateMapPlanes(flights, followed ? null : followId);
+                // Parked and taxiing aircraft would only pile up on the airport
+                updateMapPlanes(flights.filter(f => !f.on_ground || f.id === followId), followed ? null : followId);
             } catch (error) {
                 console.warn('Map update failed:', error.message);
             } finally {
@@ -1679,7 +1170,7 @@
                 p.lastSeen = now;
                 p.pos = [f.latitude, f.longitude];
                 p.marker.setLatLng(p.pos);
-                const inView = fr24FlightData.some(v => v.id === f.id);
+                const inView = role !== 'other' && !f.on_ground && isInViewingArea(f.latitude, f.longitude);
                 const iconKey = `${role}|${inView}|${following}|${Math.round(f.heading || 0)}`;
                 if (p.iconKey !== iconKey) {
                     p.marker.setIcon(planeIcon(f, role, following, inView));
@@ -1825,10 +1316,7 @@
             const p = mapPlanes.get(id);
             flyMapTo(p.pos, Math.min(flightMap.getZoom(), 10), pollMapFlights); // zoom out a bit for context
 
-            const chip = document.getElementById('map-follow');
-            document.getElementById('map-follow-name').textContent =
-                `${p.data.flight_number || p.data.callsign || 'flight'} · ${p.data.origin_iata || '?'} – ${p.data.destination_iata || '?'}`;
-            chip.style.display = 'flex';
+            displayBoard();
         }
 
         function stopFollowing() {
@@ -1836,7 +1324,7 @@
             const p = mapPlanes.get(followId);
             followId = null;
             if (p) p.iconKey = null;
-            document.getElementById('map-follow').style.display = 'none';
+            displayBoard();
             pollMapFlights();
         }
 
@@ -1854,108 +1342,6 @@
         function resetMap() {
             stopFollowing();
             if (flightMap) flyMapTo(MAP_HOME.center, MAP_HOME.zoom);
-        }
-
-        // Display upcoming flights from DUS Airport API
-        // Upcoming flights that aren't already shown in the visible-planes section
-        function getUpcomingNotVisible() {
-            return (dusUpcomingFlights || []).filter(dusFlight =>
-                !fr24FlightData.some(visibleFlight => visibleFlight.id === dusFlight.id)
-            );
-        }
-
-        function displayUpcomingFlights() {
-            const container = document.getElementById('upcoming-container');
-            if (!dusUpcomingFlights?.length) {
-                container.innerHTML = `
-                    <div class="empty">
-                        ${upcomingLoaded ? 'No flights inbound right now' : 'Scanning for flights...'}
-                    </div>
-                `;
-                return;
-            }
-
-            // Filter out flights that are already visible in the detailed view
-            const filteredUpcoming = getUpcomingNotVisible();
-
-            if (!filteredUpcoming.length) {
-                container.innerHTML = `
-                    <div class="empty">
-                        No more flights inbound right now
-                    </div>
-                `;
-                return;
-            }
-
-            // Show ALL upcoming flights
-            const upcomingHtml = filteredUpcoming.map((flight, index) => {
-                const flightNumber = flight.flight_number || 'Unknown';
-                const route = `${flight.origin_iata || '?'} – ${flight.destination_iata || '?'}`;
-
-                // Arrivals show minutes to touchdown, departures their ground status
-                return `
-                    <button type="button" class="upcoming-row ${flight.isArrival ? 'arrival' : 'departure'}" onclick="followFlight('${flight.id}')">
-                        <span class="dot" title="${flight.isArrival ? 'Arrival' : 'Departure'}"></span>
-                        <span class="upcoming-flight-number">${flightNumber}</span>
-                        <span class="muted">${route}</span>
-                        <span class="upcoming-eta">${flight.isArrival ? `${flight.eta} min` : flight.status}</span>
-                    </button>
-                `;
-            }).join('');
-
-            container.innerHTML = upcomingHtml;
-        }
-
-        // Display the runways in use
-        function displayRunway() {
-            const container = document.getElementById('runway-display');
-            const landing = activeRunways?.arrivals?.[0];
-            const takeoff = activeRunways?.departures?.[0];
-
-            if (!landing && !takeoff) {
-                container.innerHTML = `<div class="empty">${lastATISFetch ? 'No runway data' : 'Loading runway'}</div>`;
-                return;
-            }
-
-            // Draw the arrival runway (matches shouldShowFlight's arrival priority)
-            const [, number, side] = (landing || takeoff).match(/^(\d+)(\D*)$/);
-            const stripes = [0, 1, 2, 3, 4].map(i => {
-                const top = 28 + i * 11.2, bottom = 11 + i * 17.4; // converge towards the horizon
-                return `<path d="M${bottom} 118L${top} 92h5.5L${bottom + 8.5} 118z"/>`;
-            }).join('');
-            const reading = (value, label) => value
-                ? `<div><div class="runway-value">${value}</div><div class="muted">${label}</div></div>` : '';
-
-            container.innerHTML = `
-                <div class="runway">
-                    <svg viewBox="0 0 100 120" aria-hidden="true">
-                        <path d="M30 0h40l30 120H0z" fill="#000"/>
-                        <g fill="#fff">
-                            <path d="M48.8 2h2.4v9h-2.4zM48.4 18h3.2v11h-3.2zM48 36h4v12h-4z"/>
-                            ${stripes}
-                            <text x="50" y="${side ? 71 : 80}" text-anchor="middle" font-size="22" font-weight="600">${number}</text>
-                            ${side ? `<text x="50" y="87" text-anchor="middle" font-size="15" font-weight="600">${side}</text>` : ''}
-                        </g>
-                    </svg>
-                    <div class="runway-readings">
-                        ${landing === takeoff ? reading(landing, 'Runway in use') : reading(landing, 'Landing') + reading(takeoff, 'Takeoff')}
-                    </div>
-                </div>
-            `;
-        }
-
-        // Header clocks (airport local time and UTC) and the data-age gauge
-        function updateClocks() {
-            const now = new Date();
-            const time = (timeZone, options) => now.toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', ...options });
-            document.getElementById('clock-local').textContent = time('Europe/Berlin', { second: '2-digit' });
-            document.getElementById('clock-utc').textContent = time('UTC');
-
-            if (!lastDataUpdateTime) return;
-            const age = Math.max(0, Math.round((now - lastDataUpdateTime) / 1000));
-            document.getElementById('data-age').textContent = age < 100 ? `${age} s` : `${Math.round(age / 60)} min`;
-            // The gauge sweeps 270 degrees over 3 minutes
-            document.getElementById('age-needle').style.transform = `rotate(${Math.min(age, 180) / 180 * 270 - 135}deg)`;
         }
 
         // Determine optimal refresh interval based on activity
@@ -1998,15 +1384,15 @@
                 }
             }
 
-            await displayFlights();
-            displayUpcomingFlights();
-            displayRunway();
+            displayConditions();
+            displayBoard();
         }
 
         // Initial load
         initMap();
-        updateClocks();
-        setInterval(updateClocks, 1000);
+        displayConditions();
+        updateClock();
+        setInterval(updateClock, 1000);
         updateAndDisplayFlights();
 
         // Smart refresh system - checks frequently but only fetches when needed
