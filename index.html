@@ -769,29 +769,29 @@
         }
 
         // Fetch aircraft photo from Planespotters API
+        // Returns null if there is no photo, undefined if the request failed
         async function fetchAircraftPhoto(registration) {
             if (!registration) return null;
             try {
                 const response = await fetchWithProxy(API_URLS.planespotters(registration));
-                if (response.ok) {
-                    const data = await response.json();
-                    if (data?.photos?.length > 0) {
-                        const photoUrl = data.photos[0].thumbnail_large?.src || data.photos[0].thumbnail?.src;
-                        return photoUrl;
-                    }
+                if (!response.ok) {
+                    console.warn(`Photo for ${registration} failed: HTTP ${response.status}`);
+                    return undefined;
                 }
-                return null;
+                const photo = (await response.json())?.photos?.[0];
+                return photo?.thumbnail_large?.src || photo?.thumbnail?.src || null;
             } catch (error) {
                 console.error(`Error fetching aircraft photo for ${registration}:`, error);
-                return null;
+                return undefined;
             }
         }
 
         const PLANE_SVG_PATH = 'M12 1.5c.8 0 1.4.7 1.4 1.5v6.2l8.1 4.9v2.1l-8.1-2.5v5.2l2.6 2v1.6L12 21.3l-4 1.2v-1.6l2.6-2v-5.2l-8.1 2.5v-2.1l8.1-4.9V3c0-.8.6-1.5 1.4-1.5z';
         const PLANE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PLANE_SVG_PATH}"/></svg>`;
 
-        // City names for the board (the feed only has airport codes; unknown codes are shown as they are)
-        const CITIES = Object.fromEntries(`AAL Aalborg|ACE Lanzarote|ADB Izmir|AGA Agadir|AGP Málaga|ALC Alicante|AMS Amsterdam|ARN Stockholm|ATH Athens|ATL Atlanta|AUH Abu Dhabi|AYT Antalya|BCN Barcelona|BEG Belgrade|BER Berlin|BEY Beirut|BGY Bergamo|BHX Birmingham|BIO Bilbao|BJV Bodrum|BLL Billund|BLQ Bologna|BOJ Burgas|BRE Bremen|BRI Bari|BRS Bristol|BRU Brussels|BSL Basel|BUD Budapest|CAG Cagliari|CAI Cairo|CDG Paris|CFU Corfu|CHQ Chania|CPH Copenhagen|CTA Catania|DBV Dubrovnik|DJE Djerba|DLM Dalaman|DOH Doha|DRS Dresden|DUB Dublin|DXB Dubai|EBL Erbil|EDI Edinburgh|ESB Ankara|EWR New York|FAO Faro|FCO Rome|FLR Florence|FNC Funchal|FRA Frankfurt|FUE Fuerteventura|GDN Gdansk|GOT Gothenburg|GRZ Graz|GVA Geneva|GWT Sylt|GZT Gaziantep|HAJ Hanover|HAM Hamburg|HEL Helsinki|HER Heraklion|HRG Hurghada|IBZ Ibiza|INN Innsbruck|IST Istanbul|JFK New York|JMK Mykonos|JTR Santorini|KEF Reykjavik|KGS Kos|KRK Krakow|KTW Katowice|LCA Larnaca|LCY London|LEJ Leipzig|LGW London|LHR London|LIN Milan|LIS Lisbon|LJU Ljubljana|LPA Gran Canaria|LUX Luxembourg|LYS Lyon|MAD Madrid|MAH Menorca|MAN Manchester|MIA Miami|MLA Malta|MRS Marseille|MUC Munich|MXP Milan|NAP Naples|NCE Nice|NCL Newcastle|NUE Nuremberg|OLB Olbia|OPO Porto|ORD Chicago|ORY Paris|OSL Oslo|OTP Bucharest|PDL Ponta Delgada|PMI Palma|PMO Palermo|POZ Poznan|PRG Prague|PRN Pristina|PSA Pisa|RAK Marrakesh|RHO Rhodes|RIX Riga|RMF Marsa Alam|SAW Istanbul|SCQ Santiago|SJJ Sarajevo|SKG Thessaloniki|SKP Skopje|SOF Sofia|SPC La Palma|SPU Split|STN London|STR Stuttgart|SVQ Seville|SZG Salzburg|TFS Tenerife|TIA Tirana|TLL Tallinn|TLS Toulouse|TLV Tel Aviv|TUN Tunis|TXL Berlin|VAR Varna|VCE Venice|VIE Vienna|VLC Valencia|VNO Vilnius|VRN Verona|WAW Warsaw|WRO Wroclaw|XRY Jerez|ZAG Zagreb|ZAD Zadar|ZRH Zurich|ZTH Zakynthos`
+        // City names for the board (the feed only has airport codes; unknown codes are
+        // shown as they are until a flight's details name the city)
+        const CITIES = Object.fromEntries(`AAL Aalborg|ACE Lanzarote|ADA Adana|ADB Izmir|AGA Agadir|AGP Málaga|AHO Alghero|AJA Ajaccio|ALC Alicante|ALG Algiers|AMM Amman|AMS Amsterdam|ARN Stockholm|ASR Kayseri|ATH Athens|ATL Atlanta|AUH Abu Dhabi|AYT Antalya|BAH Bahrain|BCN Barcelona|BDS Brindisi|BEG Belgrade|BER Berlin|BEY Beirut|BFS Belfast|BGO Bergen|BGW Baghdad|BGY Bergamo|BHD Belfast|BHX Birmingham|BIA Bastia|BIO Bilbao|BJV Bodrum|BKK Bangkok|BLL Billund|BLQ Bologna|BNX Banja Luka|BOD Bordeaux|BOJ Burgas|BOS Boston|BRE Bremen|BRI Bari|BRS Bristol|BRU Brussels|BSL Basel|BSR Basra|BUD Budapest|BVA Paris|BVC Boa Vista|BZG Bydgoszcz|CAG Cagliari|CAI Cairo|CDG Paris|CFU Corfu|CGN Cologne|CHQ Chania|CIA Rome|CLJ Cluj|CMN Casablanca|COV Adana|CPH Copenhagen|CRL Charleroi|CTA Catania|CUN Cancún|DBV Dubrovnik|DEL Delhi|DIY Diyarbakir|DJE Djerba|DLM Dalaman|DNZ Denizli|DOH Doha|DRS Dresden|DTM Dortmund|DUB Dublin|DUS Düsseldorf|DWC Dubai|DXB Dubai|EBL Erbil|ECN Nicosia|EDI Edinburgh|EDO Edremit|EFL Kefalonia|EIN Eindhoven|EMA East Midlands|ERZ Erzurum|ESB Ankara|EVN Yerevan|EWR New York|FAO Faro|FCO Rome|FDH Friedrichshafen|FEZ Fez|FKB Karlsruhe|FLR Florence|FMM Memmingen|FMO Münster|FNC Funchal|FRA Frankfurt|FSC Figari|FUE Fuerteventura|GDN Gdansk|GLA Glasgow|GOA Genoa|GOT Gothenburg|GRO Girona|GRX Granada|GRZ Graz|GVA Geneva|GWT Sylt|GYD Baku|GZP Alanya|GZT Gaziantep|HAJ Hanover|HAM Hamburg|HBE Alexandria|HDF Heringsdorf|HEL Helsinki|HER Heraklion|HKG Hong Kong|HRG Hurghada|IAD Washington|IAS Iași|IBZ Ibiza|INN Innsbruck|IST Istanbul|ISU Sulaymaniyah|IVL Ivalo|JED Jeddah|JFK New York|JMK Mykonos|JSI Skiathos|JTR Santorini|KEF Reykjavik|KGS Kos|KLU Klagenfurt|KLX Kalamata|KRK Krakow|KTT Kittilä|KTW Katowice|KUN Kaunas|KUT Kutaisi|KVA Kavala|KWI Kuwait|KYA Konya|LAX Los Angeles|LBA Leeds|LCA Larnaca|LCY London|LEI Almería|LEJ Leipzig|LGW London|LHR London|LIN Milan|LIS Lisbon|LJU Ljubljana|LNZ Linz|LPA Gran Canaria|LTN London|LUX Luxembourg|LUZ Lublin|LYS Lyon|MAD Madrid|MAH Menorca|MAN Manchester|MIA Miami|MIR Monastir|MJT Lesbos|MJV Murcia|MLA Malta|MLX Malatya|MRS Marseille|MUC Munich|MXP Milan|NAP Naples|NBE Enfidha|NCE Nice|NCL Newcastle|NDR Nador|NJF Najaf|NRN Weeze|NRT Tokyo|NTE Nantes|NUE Nuremberg|OHD Ohrid|OLB Olbia|ONQ Zonguldak|OPO Porto|ORD Chicago|ORK Cork|ORN Oran|ORY Paris|OSL Oslo|OTP Bucharest|OUD Oujda|OVD Asturias|PAD Paderborn|PDL Ponta Delgada|PEK Beijing|PMI Palma|PMO Palermo|POZ Poznan|PRG Prague|PRN Pristina|PSA Pisa|PUJ Punta Cana|PUY Pula|PVK Preveza|RAK Marrakesh|REU Reus|RHO Rhodes|RIX Riga|RJK Rijeka|RMF Marsa Alam|RMI Rimini|RMO Chișinău|RUH Riyadh|RVN Rovaniemi|RZE Rzeszów|SAW Istanbul|SBZ Sibiu|SCN Saarbrücken|SCQ Santiago|SDR Santander|SFO San Francisco|SHJ Sharjah|SID Sal|SIN Singapore|SJJ Sarajevo|SKG Thessaloniki|SKP Skopje|SMI Samos|SOF Sofia|SOU Southampton|SPC La Palma|SPU Split|SSH Sharm El Sheikh|STN London|STR Stuttgart|SUF Lamezia Terme|SVQ Seville|SZF Samsun|SZG Salzburg|TBS Tbilisi|TER Terceira|TFN Tenerife|TFS Tenerife|TGD Podgorica|TIA Tirana|TIV Tivat|TLL Tallinn|TLS Toulouse|TLV Tel Aviv|TNG Tangier|TOS Tromsø|TRD Trondheim|TRN Turin|TRS Trieste|TSF Treviso|TSR Timișoara|TUN Tunis|TXL Berlin|TZL Tuzla|TZX Trabzon|VAR Varna|VCE Venice|VIE Vienna|VLC Valencia|VNO Vilnius|VRN Verona|WAW Warsaw|WRO Wroclaw|XRY Jerez|YYZ Toronto|ZAD Zadar|ZAG Zagreb|ZRH Zurich|ZTH Zakynthos`
             .split('|').map(entry => [entry.slice(0, 3), entry.slice(4)]));
         const cityName = iata => CITIES[iata] || iata || 'Unknown';
 
@@ -871,17 +871,36 @@
                 </div>`;
         }
 
-        // Load airline, aircraft and photo once for a flight opened on the board
+        // Load airline, aircraft and photo for the flight opened on the board
         async function loadFlightInfo(id) {
-            if (flightInfo.has(id)) return;
-            const info = {};
+            const info = flightInfo.get(id) || { failures: 0, retryAt: 0 };
+            if (info.loading || Date.now() < info.retryAt) return;
+            info.loading = true;
             flightInfo.set(id, info);
-            info.details = await fetchFlightDetails(id);
-            displayBoard();
-            const registration = info.details?.aircraft?.registration || mapPlanes.get(id)?.data.registration;
-            info.photoUrl = await fetchAircraftPhoto(registration);
-            displayBoard();
             if (flightInfo.size > 100) flightInfo.delete(flightInfo.keys().next().value);
+
+            if (!info.details) {
+                info.details = await fetchFlightDetails(id);
+                learnCities(info.details);
+                displayBoard();
+            }
+            if (info.photoUrl === undefined) {
+                const registration = info.details?.aircraft?.registration || mapPlanes.get(id)?.data.registration;
+                info.photoUrl = await fetchAircraftPhoto(registration);
+            }
+
+            // Something failed (e.g. rate limit): try again after 1, 2, 4, then every 8 minutes
+            const failed = !info.details || info.photoUrl === undefined;
+            info.retryAt = failed ? Date.now() + 60000 * 2 ** Math.min(info.failures++, 3) : Infinity;
+            info.loading = false;
+            displayBoard();
+        }
+
+        function learnCities(details) {
+            for (const airport of [details?.airport?.origin, details?.airport?.destination]) {
+                const code = airport?.code?.iata, city = airport?.position?.region?.city;
+                if (code && city) CITIES[code] ??= city;
+            }
         }
 
         document.getElementById('board-rows').addEventListener('click', e => {
