@@ -104,6 +104,9 @@ itq-plane-spotter/
 - **Upcoming Flights**: Compact list of approaching flights (< 2 hours)
 - **Smart Deduplication**: Flights never appear in both sections
 
+### Design
+One flat blue surface, modelled on the metar-taf.com display so the embedded weather widget fits in. White is data, faded white is its label. Strong colour is only used for status: green = arrival, amber = departure, the same on the map and in the lists. Sizes are in `rem` and grow with the screen width.
+
 ### Time Display Logic
 - **Normal flights**: Estimated/actual time primary, scheduled struck through if different
 - **Approach status**: Scheduled time primary, estimated struck through (switched)
